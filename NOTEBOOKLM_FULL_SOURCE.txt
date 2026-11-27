@@ -1,0 +1,1189 @@
+================================================================================
+PROJECT: NumPy TF-IDF Document Search & Classification System (codyssey-a4-01)
+CONTENTS: Pure Production Source Code Only (2-Tier Commented)
+FILES INCLUDED: src/config.py, src/data_loader.py, src/preprocessor.py, src/tfidf.py, src/search_engine.py, src/classifier.py, main.py
+================================================================================
+
+################################################################################
+# FILE: src/config.py
+################################################################################
+"""Configuration constants and dataclasses for the NLP pipeline."""
+
+# [1차]: 불변 설정 객체를 간편하게 정의하기 위해 dataclass 데코레이터를 임포트합니다.
+# [2차]: 레시피에 적힌 재료 계량표를 한 번에 깔끔하게 묶어 담는 도시락 틀을 가져옵니다.
+from dataclasses import dataclass
+# [1차]: OS에 독립적인 파일 경로 조작을 위해 pathlib.Path를 임포트합니다.
+# [2차]: 윈도우(\)든 맥(/)이든 길 잃지 않고 폴더 주소를 찾아주는 내비게이션을 켭니다.
+from pathlib import Path
+# [1차]: 튜플 타입 힌트(Tuple)를 명시하기 위해 typing 모듈에서 임포트합니다.
+# [2차]: "이 칸에는 문자열 여러 개가 고정 묶음으로 들어옵니다"라고 붙이는 이름표입니다.
+from typing import Optional, Tuple
+
+# [1차]: 현재 파일(src/config.py)의 두 단계 상위 디렉터리를 프로젝트 루트 경로로 계산합니다.
+# [2차]: 주방 안의 계량표(src/config.py) 위치에서 두 번 뒤로 걸어 나와 가게 정문 주소를 찾습니다.
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+# [1차]: 생성될 다이어그램 PNG 파일들이 저장될 diagrams/ 폴더 경로를 정의합니다.
+# [2차]: 완성된 도표 그림들을 모아둘 액자 보관함 위치를 정합니다.
+DIAGRAMS_DIR = PROJECT_ROOT / "diagrams"
+# [1차]: 실험 결과 JSON 파일이 저장될 artifacts/ 폴더 경로를 정의합니다.
+# [2차]: 실험 성적표를 보관할 서류함 위치를 정합니다.
+ARTIFACTS_DIR = PROJECT_ROOT / "artifacts"
+
+
+# [1차]: frozen=True로 설정해 런타임 중 실수로 설정값이 변경되는 것을 막는 불변 데이터클래스입니다.
+# [2차]: 요리 도중 누군가 소금 계량표를 멋대로 고치지 못하게 유리 덮개를 씌워둔 설정판입니다.
+@dataclass(frozen=True)
+class PipelineConfig:
+    """Centralized configuration for dataset, preprocessing, TF-IDF, and classification."""
+
+    # [1차]: 20 Newsgroups에서 불러올 4개 대상 카테고리 튜플입니다.
+    # [2차]: 도서관의 20개 서가 중 그래픽·야구·의학·우주 4개 코너만 골라 담는 장바구니 목록입니다.
+    categories: Tuple[str, ...] = (
+        "comp.graphics",
+        "rec.sport.baseball",
+        "sci.med",
+        "sci.space",
+    )
+    # [1차]: 헤더 제거 후 최소 20자 이상인 문서만 유효 문서로 남기는 하한선입니다.
+    # [2차]: 내용 없이 한두 단어만 적힌 쪽지는 시험지에서 제외하는 최소 글자 수 기준입니다.
+    min_doc_chars: int = 20
+    # [1차]: 토큰화 시 유지할 단어의 최소 글자 수(2글자 이상)입니다.
+    # [2차]: 'a', 'x'처럼 혼자서는 뜻이 없는 알파벳 조각을 걸러내는 체의 눈금 크기입니다.
+    min_token_len: int = 2
+    # [1차]: 최소 5개 이상의 문서에 등장한 단어만 어휘 사전에 포함합니다(오타·극희귀어 제거).
+    # [2차]: 전체 책 중 최소 5권 이상에는 나와야 정식 색인 단어로 인정해주는 합격 커트라인입니다.
+    min_df: int = 5
+    # [1차]: 전체 문서의 85%를 초과해 등장하는 너무 흔한 단어는 어휘 사전에서 제외합니다.
+    # [2차]: 거의 모든 책에 다 나오는 뻔한 단어는 구분에 도움이 안 되니 빼버리는 상한선입니다.
+    max_df: float = 0.85
+    # [1차]: 어휘 수 강제 상한을 두지 않아(None) sklearn 불안정 정렬 동률 문제를 원천 차단합니다.
+    # [2차]: 합격 커트라인을 넘은 단어는 동점자 추첨 없이 전부 공평하게 사전에 등록합니다.
+    max_features: Optional[int] = None
+    # [1차]: TF에 로그 스케일(1+log(tf))을 적용할지 여부(False는 원시 빈도 사용)입니다.
+    # [2차]: 단어가 10번 나오면 그대로 10점으로 칠지, 점수를 완만하게 깎을지 고르는 스위치입니다.
+    sublinear_tf: bool = False
+    # [1차]: IDF 분모/분자에 1을 더해 0 나눗셈을 방지하는 Smooth IDF 활성화 여부입니다.
+    # [2차]: 분모가 0이 되어 계산기가 폭발하지 않도록 안전 쿠션(+1)을 넣는 옵션입니다.
+    smooth_idf: bool = True
+    # [1차]: 각 문서 벡터를 유클리드 길이 1.0으로 맞추는 L2 정규화 옵션입니다.
+    # [2차]: 짧은 글과 긴 글이 공정하게 비교되도록 화살표 길이를 모두 1m로 통일합니다.
+    norm: str = "l2"
+    # [1차]: 전체 데이터 중 테스트 세트로 분리할 비율(20%, 즉 Train:Test = 8:2)입니다.
+    # [2차]: 문제집 100쪽 중 80쪽은 공부용, 20쪽은 실전 모의고사용으로 떼어놓는 비율입니다.
+    test_size: float = 0.2
+    # [1차]: 매 실행마다 동일한 셔플 및 모델 결과를 얻기 위한 난수 시드 고정값입니다.
+    # [2차]: 주사위를 몇 번을 굴려도 똑같은 순서로 나오게 만드는 실험 재현용 열쇠 번호입니다.
+    random_state: int = 42
+    # [1차]: 검색 엔진이 기본으로 반환할 상위 유사 문서 개수(Top-5)입니다.
+    # [2차]: 검색 결과 화면에 기본으로 보여줄 1등~5등 추천 목록 개수입니다.
+    default_top_k: int = 5
+    # [1차]: 검색 결과 미리보기(스니펫)로 잘라 보여줄 최대 문자 수입니다.
+    # [2차]: 긴 기사를 한 줄 요약처럼 160자까지만 잘라 보여주는 미리보기 창 크기입니다.
+    snippet_chars: int = 160
+    # [1차]: 기본 분류 모델 종류('logistic_regression' 또는 'linear_svm')입니다.
+    # [2차]: 우편물을 자동 분류할 기본 기계 모델 이름입니다.
+    classifier_type: str = "logistic_regression"
+    # [1차]: 20 Newsgroups 로드 시 제거할 메타데이터 영역(헤더·푸터·인용구)입니다.
+    # [2차]: 편지 봉투(보낸 사람 주소)를 보고 컨닝하지 못하게 알맹이 본문만 남기는 옵션입니다.
+    remove_parts: Tuple[str, ...] = ("headers", "footers", "quotes")
+    # [1차]: NumPy 구현체와 Scikit-learn 결과 간 허용 최대 절대 오차(1e-6)입니다.
+    # [2차]: 내 손계산과 정답지 계산기의 차이가 0.000001 미만이면 합격으로 치는 기준선입니다.
+    tolerance: float = 1e-6
+
+
+# [1차]: 프로젝트 전역에서 기본값으로 참조하는 불변 설정 인스턴스입니다.
+# [2차]: 가게 벽에 걸어두고 모든 요리사가 공통으로 참고하는 표준 레시피 보드입니다.
+DEFAULT_CONFIG = PipelineConfig()
+
+
+################################################################################
+# FILE: src/data_loader.py
+################################################################################
+"""Dataset loading, cleaning, and stratified train/test splitting."""
+
+# [1차]: 데이터 묶음 구조체(DatasetBundle)를 정의하기 위해 dataclass를 임포트합니다.
+# [2차]: 문서 번호·본문·정답을 한 상자에 담아 운반하는 택배 박스 틀을 가져옵니다.
+from dataclasses import dataclass
+# [1차]: 시퀀스 및 반환 튜플 타입 힌트를 위해 typing 모듈을 임포트합니다.
+# [2차]: 함수 입구에 "어떤 모양의 데이터가 드나드는지" 적어두는 안내 표지판입니다.
+from typing import List, Sequence, Tuple
+
+# [1차]: 정수 레이블 배열 및 인덱스 배열 처리를 위해 NumPy를 임포트합니다.
+# [2차]: 수천 개의 숫자를 한꺼번에 고속으로 다루는 숫자 계산판입니다.
+import numpy as np
+# [1차]: Scikit-learn 내장 20 Newsgroups 데이터셋 로더 함수를 임포트합니다.
+# [2차]: 인터넷 뉴스그룹 아카이브에서 원하는 주제의 글을 꺼내오는 사서 로봇입니다.
+from sklearn.datasets import fetch_20newsgroups
+# [1차]: 클래스 비율을 유지(stratify)하며 Train/Test를 나누는 함수를 임포트합니다.
+# [2차]: 4개 과목 문제가 골고루 섞이도록 8:2로 시험지를 나눠주는 출제 위원입니다.
+from sklearn.model_selection import train_test_split
+
+# [1차]: 중앙 설정 객체와 기본 설정 상수를 임포트합니다.
+# [2차]: 표준 레시피 보드에서 카테고리 목록과 최소 글자 수 기준을 읽어옵니다.
+from src.config import DEFAULT_CONFIG, PipelineConfig
+
+
+# [1차]: 정제 완료된 문서 ID, 텍스트, 정수 레이블, 카테고리명을 하나로 묶는 컨테이너입니다.
+# [2차]: 손질이 끝난 문서들과 각 문서의 정답 이름표를 한데 담은 정리함입니다.
+@dataclass
+class DatasetBundle:
+    """Container for cleaned documents, integer labels, and category names."""
+
+    doc_ids: List[int]
+    texts: List[str]
+    labels: np.ndarray
+    target_names: List[str]
+
+    # [1차]: len(bundle) 호출 시 유효 문서 총 개수를 반환하는 매직 메서드입니다.
+    # [2차]: 상자 안에 문서가 총 몇 장 들어있는지 바로 세어주는 카운터입니다.
+    def __len__(self) -> int:
+        return len(self.texts)
+
+
+def filter_valid_documents(
+    raw_texts: Sequence[str],
+    raw_labels: Sequence[int],
+    min_doc_chars: int = 20,
+) -> Tuple[List[int], List[str], np.ndarray]:
+    """Remove missing, whitespace-only, or overly short documents."""
+    # [1차]: 필터링을 통과한 문서의 원본 인덱스, 정제 텍스트, 레이블을 모을 빈 리스트들입니다.
+    # [2차]: 검수 합격 도장을 받은 문서만 따로 담을 3개의 빈 바구니를 준비합니다.
+    doc_ids: List[int] = []
+    texts: List[str] = []
+    labels: List[int] = []
+
+    # [1차]: 원본 텍스트와 레이블을 원본 순번(idx)과 함께 순회합니다.
+    # [2차]: 문서 1번부터 끝번까지 한 장씩 꺼내어 불량 여부를 검사합니다.
+    for idx, (text, label) in enumerate(zip(raw_texts, raw_labels)):
+        # [1차]: 결측치(None)이거나 문자열 타입이 아닌 항목은 건너뜁니다.
+        # [2차]: 아예 백지이거나 글자가 아닌 이상한 파일은 바로 탈락시킵니다.
+        if text is None or not isinstance(text, str):
+            continue
+        # [1차]: 앞뒤 공백과 줄바꿈을 제거한 본문 문자열을 얻습니다.
+        # [2차]: 문서 앞뒤의 쓸데없는 빈 여백을 가위로 깔끔하게 잘라냅니다.
+        cleaned = text.strip()
+        # [1차]: 본문 길이가 최소 기준(기본 20자) 미만이면 정보가 부족하므로 제외합니다.
+        # [2차]: 헤더를 떼고 나니 "Thanks." 한 단어만 남은 빈약한 글은 제외합니다.
+        if len(cleaned) < min_doc_chars:
+            continue
+        # [1차]: 검수를 통과한 문서의 원본 번호, 본문, 정수 레이블을 각각 추가합니다.
+        # [2차]: 합격한 문서의 원래 번호표·본문·주제 번호를 바구니에 차곡차곡 넣습니다.
+        doc_ids.append(idx)
+        texts.append(cleaned)
+        labels.append(int(label))
+
+    # [1차]: 레이블 리스트를 NumPy int64 배열로 변환하여 튜플로 반환합니다.
+    # [2차]: 모은 정답 번호들을 고속 계산용 NumPy 숫자 줄로 바꿔 함께 돌려줍니다.
+    return doc_ids, texts, np.array(labels, dtype=np.int64)
+
+
+def load_newsgroups_dataset(config: PipelineConfig = DEFAULT_CONFIG) -> DatasetBundle:
+    """Fetch 20 Newsgroups subset, remove headers/footers/quotes, and drop empty docs."""
+    # [1차]: 지정된 4개 카테고리의 전체(train+test) 문서를 헤더·푸터·인용구 제거 상태로 로드합니다.
+    # [2차]: 도서관에서 4개 주제 글만 꺼내오되, 이메일 주소 같은 힌트 봉투는 미리 뜯어냅니다.
+    raw = fetch_20newsgroups(
+        subset="all",
+        categories=list(config.categories),
+        remove=config.remove_parts,
+        shuffle=True,
+        random_state=config.random_state,
+    )
+    # [1차]: 로드된 원본 문서에서 결측치 및 20자 미만 짧은 문서를 제거합니다.
+    # [2차]: 꺼내온 글 중 내용이 텅 빈 불량 문서를 걸러내어 알짜 문서만 남깁니다.
+    doc_ids, texts, labels = filter_valid_documents(
+        raw.data,
+        raw.target,
+        min_doc_chars=config.min_doc_chars,
+    )
+    # [1차]: 정제된 결과를 DatasetBundle 인스턴스로 포장하여 반환합니다.
+    # [2차]: 손질 완료된 문서·번호·정답·주제 이름을 한 상자에 담아 전달합니다.
+    return DatasetBundle(
+        doc_ids=doc_ids,
+        texts=texts,
+        labels=labels,
+        target_names=list(raw.target_names),
+    )
+
+
+def split_dataset(
+    bundle: DatasetBundle,
+    test_size: float = 0.2,
+    random_state: int = 42,
+) -> Tuple[List[int], List[int], List[str], List[str], np.ndarray, np.ndarray]:
+    """Perform a stratified 8:2 train/test split preserving original document IDs."""
+    # [1차]: 0부터 문서 수-1까지의 정수 인덱스 배열을 생성합니다.
+    # [2차]: 전체 문서에 임시 줄서기 번호(0번, 1번, 2번...)를 매깁니다.
+    indices = np.arange(len(bundle.texts))
+    # [1차]: stratify=bundle.labels로 4개 카테고리 비율을 동일하게 유지하며 8:2 분할합니다.
+    # [2차]: 우주·야구·의학·그래픽 비율이 공부용과 시험용에 똑같이 들어가도록 공평하게 나눕니다.
+    train_idx, test_idx = train_test_split(
+        indices,
+        test_size=test_size,
+        random_state=random_state,
+        stratify=bundle.labels,
+    )
+    # [1차]: 분할된 인덱스에 맞춰 원본 doc_id, 텍스트, 레이블을 각각 추출합니다.
+    # [2차]: 나뉜 번호표대로 공부용 묶음과 시험용 묶음을 각각 따로 챙깁니다.
+    train_ids = [bundle.doc_ids[i] for i in train_idx]
+    test_ids = [bundle.doc_ids[i] for i in test_idx]
+    train_texts = [bundle.texts[i] for i in train_idx]
+    test_texts = [bundle.texts[i] for i in test_idx]
+    y_train = bundle.labels[train_idx]
+    y_test = bundle.labels[test_idx]
+    # [1차]: 학습/테스트 ID, 텍스트, 레이블 6종 튜플을 반환합니다.
+    # [2차]: 학습 세트와 평가 세트를 한 번에 반환해 다음 단계로 넘깁니다.
+    return train_ids, test_ids, train_texts, test_texts, y_train, y_test
+
+
+################################################################################
+# FILE: src/preprocessor.py
+################################################################################
+"""Text cleaning, regex tokenization, and stopword removal pipeline."""
+
+# [1차]: 정규표현식 기반 문자열 치환을 위해 표준 라이브러리 re를 임포트합니다.
+# [2차]: 글 속에서 URL·이메일·특수기호만 쏙쏙 골라 지우는 정밀 핀셋을 꺼냅니다.
+import re
+# [1차]: 불변 집합(FrozenSet) 및 시퀀스 타입 힌트를 임포트합니다.
+# [2차]: 단어 사전을 안전하게 읽기 전용으로 묶어두기 위한 타입 이름표입니다.
+from typing import FrozenSet, Iterable, List, Optional, Sequence
+
+
+# [1차]: 오프라인 100% 재현성을 위해 내장 정의한 영어 기능어 및 뉴스그룹 공통 불용어 집합입니다.
+# [2차]: 'the', 'and', 'is'처럼 모든 글에 다 들어가서 주제 구분에 방해만 되는 껍데기 단어 목록입니다.
+DEFAULT_ENGLISH_STOPWORDS: FrozenSet[str] = frozenset(
+    {
+        "a", "about", "above", "after", "again", "against", "all", "am", "an",
+        "and", "any", "are", "aren", "as", "at", "be", "because", "been",
+        "before", "being", "below", "between", "both", "but", "by", "can",
+        "cannot", "could", "couldn", "did", "didn", "do", "does", "doesn",
+        "doing", "don", "down", "during", "each", "few", "for", "from",
+        "further", "had", "hadn", "has", "hasn", "have", "haven", "having",
+        "he", "her", "here", "hers", "herself", "him", "himself", "his", "how",
+        "if", "in", "into", "is", "isn", "it", "its", "itself", "just", "ll",
+        "me", "might", "more", "most", "must", "my", "myself", "no", "nor",
+        "not", "now", "of", "off", "on", "once", "only", "or", "other", "our",
+        "ours", "ourselves", "out", "over", "own", "re", "same", "she",
+        "should", "shouldn", "so", "some", "such", "than", "that", "the",
+        "their", "theirs", "them", "themselves", "then", "there", "these",
+        "they", "this", "those", "through", "to", "too", "under", "until",
+        "up", "ve", "very", "was", "wasn", "we", "were", "weren", "what",
+        "when", "where", "which", "while", "who", "whom", "why", "will",
+        "with", "won", "would", "wouldn", "you", "your", "yours", "yourself",
+        "yourselves", "also", "one", "two", "get", "got", "like", "know",
+        "think", "well", "use", "used", "using", "even", "much", "many",
+        "make", "made", "way", "see", "may", "said", "say", "still", "want",
+        "really", "actually", "something", "anything", "someone", "anyone",
+        "thing", "things", "lot", "etc", "edu", "com", "org", "gov",
+    }
+)
+
+# [1차]: http/https/www로 시작하는 웹 URL을 탐지하는 사전 컴파일 정규식입니다.
+# [2차]: 본문에 섞여 들어온 인터넷 링크 주소를 한 방에 찾아내는 스캐너입니다.
+URL_PATTERN = re.compile(r"https?://\S+|www\.\S+")
+# [1차]: user@domain.tld 형식의 이메일 주소를 탐지하는 사전 컴파일 정규식입니다.
+# [2차]: 개인정보나 서명에 들어있는 이메일 주소를 찾아 지우는 스캐너입니다.
+EMAIL_PATTERN = re.compile(r"\b[\w\.-]+@[\w\.-]+\.\w+\b")
+# [1차]: 영문 소문자(a-z)와 공백(\s)을 제외한 모든 숫자·특수문자를 탐지합니다.
+# [2차]: 순수 영어 알파벳과 띄어쓰기 빼고는 전부 먼지로 간주해 털어내는 빗자루입니다.
+NON_ALPHA_PATTERN = re.compile(r"[^a-z\s]")
+# [1차]: 연속된 공백/탭/줄바꿈을 단일 공백으로 합치기 위한 정규식입니다.
+# [2차]: 띄어쓰기가 여러 칸 벌어진 곳을 딱 한 칸으로 가지런히 정리하는 다리미입니다.
+WHITESPACE_PATTERN = re.compile(r"\s+")
+
+
+class TextPreprocessor:
+    """Deterministic English text cleaner and tokenizer for BoW / TF-IDF."""
+
+    def __init__(
+        self,
+        stopwords: Optional[Iterable[str]] = None,
+        min_token_len: int = 2,
+    ) -> None:
+        # [1차]: 사용자 지정 불용어가 있으면 소문자 frozenset으로 변환하고, 없으면 기본 사전을 씁니다.
+        # [2차]: 별도 금지어 명단을 주면 그걸 쓰고, 안 주면 기본 금지어 사전을 장착합니다.
+        self.stopwords: FrozenSet[str] = (
+            frozenset(word.lower() for word in stopwords)
+            if stopwords is not None
+            else DEFAULT_ENGLISH_STOPWORDS
+        )
+        # [1차]: 최소 토큰 길이를 1 이상 정수로 보정하여 저장합니다.
+        # [2차]: 너무 짧은 글자 조각을 거를 최소 글자 수 기준을 세팅합니다.
+        self.min_token_len: int = max(1, int(min_token_len))
+
+    def clean_text(self, text: str) -> str:
+        """Lowercase text and strip URLs, emails, digits, and punctuation."""
+        # [1차]: 빈 문자열이나 문자열이 아닌 입력이 들어오면 즉시 빈 문자열을 반환합니다.
+        # [2차]: 세탁기에 넣을 빨래가 비어 있으면 돌리지 않고 바로 빈 바구니를 돌려줍니다.
+        if not text or not isinstance(text, str):
+            return ""
+        # [1차]: 모든 영문 대문자를 소문자로 통일합니다(NASA -> nasa).
+        # [2차]: 같은 단어인데 대문자·소문자가 달라서 남남 취급받는 일을 막습니다.
+        lowered = text.lower()
+        # [1차]: URL 문자열을 공백으로 치환해 제거합니다.
+        # [2차]: 인터넷 주소 덩어리를 깔끔하게 지워냅니다.
+        no_url = URL_PATTERN.sub(" ", lowered)
+        # [1차]: 이메일 주소를 공백으로 치환해 제거합니다.
+        # [2차]: 글에 남은 이메일 주소를 지워 개인정보와 노이즈를 없앱니다.
+        no_email = EMAIL_PATTERN.sub(" ", no_url)
+        # [1차]: 영문 소문자와 공백 이외의 숫자·기호를 공백으로 바꿉니다.
+        # [2차]: 느낌표·쉼표·숫자 같은 잡티를 모두 털어내고 순수 영어 단어만 남깁니다.
+        alpha_only = NON_ALPHA_PATTERN.sub(" ", no_email)
+        # [1차]: 연속 공백을 하나로 합치고 양 끝 공백을 제거합니다.
+        # [2차]: 단어가 지워지며 생긴 듬성듬성한 빈칸을 한 칸씩 가지런히 모읍니다.
+        normalized = WHITESPACE_PATTERN.sub(" ", alpha_only).strip()
+        return normalized
+
+    def tokenize(self, text: str) -> List[str]:
+        """Clean text, split on whitespace, and filter short tokens and stopwords."""
+        # [1차]: 먼저 텍스트 정제 파이프라인을 수행합니다.
+        # [2차]: 단어를 쪼개기 전에 먼저 깨끗하게 세탁부터 합니다.
+        cleaned = self.clean_text(text)
+        # [1차]: 정제 결과가 비어 있으면 빈 토큰 리스트를 반환합니다.
+        # [2차]: 세탁 후 남은 글자가 하나도 없으면 빈 목록을 돌려줍니다.
+        if not cleaned:
+            return []
+        # [1차]: 공백 분할 후 최소 길이 이상이며 불용어에 속하지 않는 토큰만 남깁니다.
+        # [2차]: 띄어쓰기대로 단어를 자른 뒤, 1글자 조각과 흔한 껍데기 단어(불용어)를 체로 걸러냅니다.
+        tokens = [
+            token
+            for token in cleaned.split(" ")
+            if len(token) >= self.min_token_len and token not in self.stopwords
+        ]
+        return tokens
+
+    def preprocess_corpus(self, texts: Sequence[str]) -> List[List[str]]:
+        """Tokenize every document in a corpus."""
+        # [1차]: 말뭉치의 모든 문서에 tokenize()를 적용하여 2차원 토큰 리스트를 반환합니다.
+        # [2차]: 수천 개의 문서를 컨베이어 벨트에 태워 한꺼번에 단어 꾸러미로 변환합니다.
+        return [self.tokenize(doc) for doc in texts]
+
+
+################################################################################
+# FILE: src/tfidf.py
+################################################################################
+"""Pure-NumPy TF-IDF implementation and Scikit-learn verification utilities."""
+
+# [1차]: 토큰의 문서 빈도(DF)와 전체 출현 빈도(TF)를 빠르게 집계하기 위해 Counter를 임포트합니다.
+# [2차]: 단어별로 몇 번 나왔는지 바를 정(正)자로 빠르게 세어주는 자동 계수기입니다.
+from collections import Counter
+# [1차]: 반환 딕셔너리와 시퀀스·유니온 타입 힌트를 임포트합니다.
+# [2차]: 함수가 어떤 형태의 값을 받고 돌려주는지 명시하는 설계도 주석 도구입니다.
+from typing import Any, Dict, List, Optional, Sequence, Union
+
+# [1차]: TF-IDF 행렬 연산(로그, 원소곱, L2 노름)을 순수 NumPy로 수행하기 위해 임포트합니다.
+# [2차]: 수천×수천 숫자 표를 눈 깜짝할 사이에 곱하고 나누는 초고속 행렬 계산기입니다.
+import numpy as np
+# [1차]: 오직 검증(verify_against_sklearn) 용도로만 Scikit-learn TfidfVectorizer를 임포트합니다.
+# [2차]: 내 손으로 만든 계산기가 정확한지 대조해볼 공식 정답지 채점기입니다.
+from sklearn.feature_extraction.text import TfidfVectorizer
+
+
+class NumpyTfidfVectorizer:
+    """TF-IDF vectorizer implemented using only NumPy for core matrix math."""
+
+    def __init__(
+        self,
+        min_df: Union[int, float] = 1,
+        max_df: Union[int, float] = 1.0,
+        max_features: Optional[int] = None,
+        sublinear_tf: bool = False,
+        smooth_idf: bool = True,
+        norm: Optional[str] = "l2",
+    ) -> None:
+        # [1차]: 지원하는 정규화 방식('l2' 또는 None) 외의 잘못된 인자를 사전 차단합니다.
+        # [2차]: 메뉴판에 없는 정규화 옵션을 주문하면 바로 안내 메시지를 띄워 실수를 막습니다.
+        if norm not in ("l2", None):
+            raise ValueError(f"Unsupported norm: {norm}. Expected 'l2' or None.")
+        # [1차]: 하이퍼파라미터를 인스턴스 속성에 저장합니다.
+        # [2차]: 단어 필터링 기준과 수식 옵션을 계산기 메모리에 기억해 둡니다.
+        self.min_df = min_df
+        self.max_df = max_df
+        self.max_features = max_features
+        self.sublinear_tf = sublinear_tf
+        self.smooth_idf = smooth_idf
+        self.norm = norm
+
+        # [1차]: fit() 이후 채워질 어휘 사전({단어: 열 인덱스}), 어휘 리스트, IDF 벡터, 문서 수입니다.
+        # [2차]: 아직 책을 읽기 전이라 비어 있는 도서관 색인 카드함과 가중치 표입니다.
+        self.vocabulary_: Dict[str, int] = {}
+        self.feature_names_: List[str] = []
+        self.idf_: Optional[np.ndarray] = None
+        self.n_docs_: int = 0
+
+    def _resolve_df_bounds(self, n_docs: int) -> tuple[int, int]:
+        # [1차]: min_df가 실수(비율)면 올림(ceil)하여 문서 수로, 정수면 그대로 하한으로 변환합니다.
+        # [2차]: "전체 책의 1% 이상"처럼 비율로 적힌 기준을 실제 권수(정수)로 환산합니다.
+        min_count = (
+            int(np.ceil(self.min_df * n_docs))
+            if isinstance(self.min_df, float)
+            else int(self.min_df)
+        )
+        # [1차]: max_df가 실수(비율)면 내림(floor)하여 문서 수로, 정수면 그대로 상한으로 변환합니다.
+        # [2차]: "전체 책의 85% 이하" 기준을 실제 최대 허용 권수로 환산합니다.
+        max_count = (
+            int(np.floor(self.max_df * n_docs))
+            if isinstance(self.max_df, float)
+            else int(self.max_df)
+        )
+        return min_count, max_count
+
+    def fit(self, tokenized_docs: Sequence[Sequence[str]]) -> "NumpyTfidfVectorizer":
+        """Build vocabulary and compute IDF weights from tokenized training documents."""
+        # [1차]: 입력 말뭉치의 문서 개수를 확인하고, 빈 말뭉치면 예외를 발생시킵니다.
+        # [2차]: 책이 한 권도 없는 빈 도서관에서는 색인을 만들 수 없으니 즉시 경고를 냅니다.
+        n_docs = len(tokenized_docs)
+        if n_docs == 0:
+            raise ValueError("Cannot fit TF-IDF on an empty corpus.")
+        self.n_docs_ = n_docs
+
+        # [1차]: 각 단어가 몇 개의 문서에 등장했는지(DF)와 전체 출현 횟수(total_tf)를 집계합니다.
+        # [2차]: "몇 권의 책에 나왔는지(DF)"와 "총 몇 번 나왔는지(TF)"를 기록할 두 개의 장부입니다.
+        doc_freq: Counter[str] = Counter()
+        total_tf: Counter[str] = Counter()
+
+        # [1차]: 각 문서의 토큰 리스트를 순회하며 DF와 총 TF를 누적합니다.
+        # [2차]: 책을 한 권씩 넘기며 어떤 단어가 들어있는지 장부에 적습니다.
+        for tokens in tokenized_docs:
+            if not tokens:
+                continue
+            # [1차]: set(tokens)로 중복을 제거하여 한 문서에서 같은 단어가 여러 번 나와도 DF는 1만 증가시킵니다.
+            # [2차]: 한 책에 'rocket'이 10번 나와도 "이 책에 나왔다"고 딱 1권으로만 셉니다.
+            unique_tokens = set(tokens)
+            for tok in unique_tokens:
+                doc_freq[tok] += 1
+            # [1차]: 전체 말뭉치 기준 출현 횟수는 중복을 포함해 모두 더합니다.
+            # [2차]: 총 몇 번 쓰였는지 세는 장부에는 10번 나온 것을 그대로 10으로 더합니다.
+            total_tf.update(tokens)
+
+        # [1차]: min_df ~ max_df 범위 안에 들어오는 유효 단어만 필터링합니다.
+        # [2차]: 너무 드문 오타와 너무 흔한 단어를 쳐내고 알짜 단어만 후보로 남깁니다.
+        min_count, max_count = self._resolve_df_bounds(n_docs)
+        kept_terms = [
+            term
+            for term, df in doc_freq.items()
+            if min_count <= df <= max_count
+        ]
+
+        # [1차]: max_features 상한이 지정된 경우 총 출현 빈도 내림차순·알파벳 오름차순으로 상위 단어만 자릅니다.
+        # [2차]: 단어장 칸 수가 정해져 있다면 가장 자주 쓰인 인기 단어부터 우선 선발합니다.
+        if self.max_features is not None and len(kept_terms) > self.max_features:
+            kept_terms.sort(key=lambda t: (-total_tf[t], t))
+            kept_terms = kept_terms[: self.max_features]
+
+        # [1차]: Scikit-learn과 동일하게 최종 어휘 사전을 알파벳 오름차순으로 정렬합니다.
+        # [2차]: 색인 카드가 찾기 쉽도록 단어들을 A부터 Z까지 가나다순으로 가지런히 배열합니다.
+        kept_terms.sort()
+        if not kept_terms:
+            raise ValueError(
+                "Vocabulary is empty after applying min_df/max_df/max_features."
+            )
+
+        # [1차]: 정렬된 어휘 리스트와 {단어: 열 번호} 매핑 딕셔너리를 저장합니다.
+        # [2차]: 각 단어에 0번부터 8,045번까지 고유한 열(Column) 좌석 번호를 배정합니다.
+        self.feature_names_ = kept_terms
+        self.vocabulary_ = {term: idx for idx, term in enumerate(kept_terms)}
+
+        # [1차]: 어휘 순서에 맞춘 문서 빈도(df) NumPy float64 배열을 생성합니다.
+        # [2차]: 단어별 등장 책 수(df)를 고속 계산용 NumPy 숫자 줄로 옮겨 담습니다.
+        df_array = np.array(
+            [doc_freq[term] for term in kept_terms], dtype=np.float64
+        )
+        # [1차]: smooth_idf=True면 ln((1+N)/(1+df))+1, False면 ln(N/df)+1 공식을 벡터 연산으로 계산합니다.
+        # [2차]: 흔한 단어는 점수를 깎고 드문 핵심 단어는 점수를 높여주는 희소성 가중치(IDF)를 구합니다.
+        if self.smooth_idf:
+            self.idf_ = np.log((1.0 + n_docs) / (1.0 + df_array)) + 1.0
+        else:
+            self.idf_ = np.log(n_docs / df_array) + 1.0
+
+        return self
+
+    def transform(self, tokenized_docs: Sequence[Sequence[str]]) -> np.ndarray:
+        """Transform tokenized documents into a NumPy TF-IDF matrix."""
+        # [1차]: fit()을 호출하지 않고 transform()을 먼저 부르면 RuntimeError를 발생시킵니다.
+        # [2차]: 단어 사전도 안 만들어두고 문서를 숫자로 바꾸려 하면 순서를 지키라고 알려줍니다.
+        if self.idf_ is None or not self.vocabulary_:
+            raise RuntimeError("Vectorizer must be fitted before calling transform().")
+
+        # [1차]: (문서 수 × 어휘 수) 크기의 0으로 초기화된 2차원 NumPy TF 행렬을 할당합니다.
+        # [2차]: 세로는 문서, 가로는 단어인 거대한 빈 엑셀 표(초기값 0)를 펼칩니다.
+        n_docs = len(tokenized_docs)
+        n_vocab = len(self.vocabulary_)
+        tf_matrix = np.zeros((n_docs, n_vocab), dtype=np.float64)
+
+        # [1차]: 각 문서의 토큰이 어휘 사전에 존재하면 해당 (행, 열) 셀의 빈도를 1씩 증가시킵니다.
+        # [2차]: 문서를 읽으며 사전에 있는 단어가 나올 때마다 엑셀 표의 해당 칸에 1씩 더합니다.
+        vocab = self.vocabulary_
+        for row_idx, tokens in enumerate(tokenized_docs):
+            for tok in tokens:
+                col_idx = vocab.get(tok)
+                if col_idx is not None:
+                    tf_matrix[row_idx, col_idx] += 1.0
+
+        # [1차]: sublinear_tf=True면 0보다 큰 TF 값에만 1 + ln(tf) 로그 스케일링을 적용합니다.
+        # [2차]: 한 단어가 100번 도배되어도 점수가 100배로 폭주하지 않게 로그로 부드럽게 눌러줍니다.
+        if self.sublinear_tf:
+            nonzero_mask = tf_matrix > 0.0
+            tf_matrix[nonzero_mask] = 1.0 + np.log(tf_matrix[nonzero_mask])
+
+        # [1차]: NumPy 브로드캐스팅으로 모든 행(문서)에 1차원 IDF 벡터를 원소별 곱셈합니다.
+        # [2차]: 빈도 표(TF)의 모든 칸에 각 단어의 희소성 가중치(IDF)를 한꺼번에 곱합니다.
+        tfidf_matrix = tf_matrix * self.idf_
+
+        # [1차]: norm='l2'일 때 각 행의 L2 노름을 계산해 나누되, 영벡터는 1.0으로 치환해 NaN을 방지합니다.
+        # [2차]: 모든 문서 화살표의 길이를 1.0으로 맞추되, 빈 문서(길이 0)에서 0 나누기 오류가 나지 않게 방어합니다.
+        if self.norm == "l2":
+            row_norms = np.linalg.norm(tfidf_matrix, axis=1, keepdims=True)
+            safe_norms = np.where(row_norms > 0.0, row_norms, 1.0)
+            tfidf_matrix = tfidf_matrix / safe_norms
+
+        return tfidf_matrix
+
+    def fit_transform(self, tokenized_docs: Sequence[Sequence[str]]) -> np.ndarray:
+        """Fit vocabulary/IDF and transform the corpus in one call."""
+        # [1차]: fit()과 transform()을 연쇄 호출해 학습과 행렬 변환을 한 번에 수행합니다.
+        # [2차]: 단어 사전을 만드는 동시에 그 사전으로 바로 숫자 표까지 뽑아주는 원스톱 버튼입니다.
+        return self.fit(tokenized_docs).transform(tokenized_docs)
+
+
+def _identity_analyzer(tokens: Sequence[str]) -> Sequence[str]:
+    """Pass pre-tokenized document lists directly into Scikit-learn."""
+    # [1차]: 이미 토큰화가 끝난 리스트를 Scikit-learn이 다시 쪼개지 않고 그대로 쓰게 넘겨줍니다.
+    # [2차]: "이미 단어 자르기는 끝났으니 그대로 점수만 계산해!"라고 넘겨주는 직통 통로입니다.
+    return tokens
+
+
+def verify_against_sklearn(
+    tokenized_docs: Sequence[Sequence[str]],
+    vectorizer: NumpyTfidfVectorizer,
+    tolerance: float = 1e-6,
+) -> Dict[str, Any]:
+    """Compare custom NumPy TF-IDF matrix against Scikit-learn TfidfVectorizer."""
+    # [1차]: 직접 구현한 NumPy 벡터라이저로 TF-IDF 행렬을 계산합니다.
+    # [2차]: 먼저 우리가 직접 만든 NumPy 계산기로 답안지를 작성합니다.
+    custom_matrix = vectorizer.fit_transform(tokenized_docs)
+
+    # [1차]: 검증 재현성 기록을 위해 Scikit-learn에 넘길 동일 파라미터를 딕셔너리로 정리합니다.
+    # [2차]: 채점할 때 어떤 규칙으로 비교했는지 리포트에 남길 설정 명세서를 적습니다.
+    sklearn_params: Dict[str, Any] = {
+        "analyzer": "identity (pre-tokenized)",
+        "lowercase": False,
+        "norm": vectorizer.norm,
+        "use_idf": True,
+        "smooth_idf": vectorizer.smooth_idf,
+        "sublinear_tf": vectorizer.sublinear_tf,
+        "min_df": vectorizer.min_df,
+        "max_df": vectorizer.max_df,
+        "max_features": vectorizer.max_features,
+    }
+
+    # [1차]: 동일한 설정의 Scikit-learn TfidfVectorizer를 생성하고 dense 배열로 변환합니다.
+    # [2차]: 공식 정답지(Scikit-learn)도 똑같은 조건으로 돌려 비교용 표를 뽑습니다.
+    sk_vectorizer = TfidfVectorizer(
+        analyzer=_identity_analyzer,
+        lowercase=False,
+        preprocessor=None,
+        tokenizer=None,
+        token_pattern=None,
+        norm=vectorizer.norm,
+        use_idf=True,
+        smooth_idf=vectorizer.smooth_idf,
+        sublinear_tf=vectorizer.sublinear_tf,
+        min_df=vectorizer.min_df,
+        max_df=vectorizer.max_df,
+        max_features=vectorizer.max_features,
+    )
+    sk_matrix = sk_vectorizer.fit_transform(tokenized_docs).toarray()
+
+    # [1차]: 어휘 사전({단어: 인덱스})과 행렬 크기가 완전히 일치하는지 검사합니다.
+    # [2차]: 단어장 번호표와 표의 가로·세로 크기가 정답지와 똑같은지 확인합니다.
+    vocab_match = vectorizer.vocabulary_ == sk_vectorizer.vocabulary_
+    shape_match = custom_matrix.shape == sk_matrix.shape
+
+    # [1차]: 크기와 어휘가 일치하면 모든 셀의 절대 오차 최댓값과 평균값을 계산합니다.
+    # [2차]: 수천만 개 칸을 하나도 빠짐없이 대조해 가장 큰 숫자 차이가 얼마인지 잽니다.
+    if shape_match and vocab_match:
+        abs_diff = np.abs(custom_matrix - sk_matrix)
+        max_abs_diff = float(np.max(abs_diff))
+        mean_abs_diff = float(np.mean(abs_diff))
+    else:
+        max_abs_diff = float("inf")
+        mean_abs_diff = float("inf")
+
+    # [1차]: 허용 오차(1e-6) 통과 여부와 상세 검증 로그를 딕셔너리로 반환합니다.
+    # [2차]: "오차 6.66e-16으로 완벽 합격!" 같은 채점 성적표를 만들어 돌려줍니다.
+    return {
+        "passed": bool(vocab_match and shape_match and max_abs_diff < tolerance),
+        "tolerance": tolerance,
+        "max_abs_diff": max_abs_diff,
+        "mean_abs_diff": mean_abs_diff,
+        "vocab_match": vocab_match,
+        "shape_match": shape_match,
+        "matrix_shape": list(custom_matrix.shape),
+        "sklearn_params": sklearn_params,
+    }
+
+
+################################################################################
+# FILE: src/search_engine.py
+################################################################################
+"""NumPy cosine-similarity document search engine."""
+
+# [1차]: 반환 리스트, 시퀀스, 튜플 타입 힌트를 임포트합니다.
+# [2차]: 검색 결과의 모양새((점수, 문서번호, 요약문))를 미리 약속해 두는 표지판입니다.
+from typing import List, Sequence, Tuple
+
+# [1차]: 벡터 내적(@) 및 L2 노름 계산을 순수 NumPy로 수행하기 위해 임포트합니다.
+# [2차]: 수천 개 문서와 검색어의 각도를 한 번에 계산하는 수학 엔진입니다.
+import numpy as np
+
+# [1차]: 쿼리 전처리와 TF-IDF 벡터화를 위해 내부 모듈을 임포트합니다.
+# [2차]: 사용자가 입력한 검색어도 문서와 똑같은 방식으로 세탁하고 숫자로 바꿀 도구를 가져옵니다.
+from src.preprocessor import TextPreprocessor
+from src.tfidf import NumpyTfidfVectorizer
+
+
+def compute_cosine_similarity(
+    doc_matrix: np.ndarray,
+    query_vector: np.ndarray,
+) -> np.ndarray:
+    """Compute cosine similarity between every document vector and a query vector using NumPy."""
+    # [1차]: 문서 행렬이 2차원(N x V)인지 검증합니다.
+    # [2차]: 문서 표가 가로·세로가 있는 정상적인 2차원 표인지 먼저 확인합니다.
+    if doc_matrix.ndim != 2:
+        raise ValueError("doc_matrix must be a 2D NumPy array.")
+    # [1차]: 쿼리 벡터를 1차원 float64 배열로 평탄화(ravel)하고 어휘 차원 일치를 검증합니다.
+    # [2차]: 검색어 화살표를 한 줄로 펴고, 문서 표의 단어 칸 수와 개수가 맞는지 대조합니다.
+    q_vec = np.asarray(query_vector, dtype=np.float64).ravel()
+    if doc_matrix.shape[1] != q_vec.shape[0]:
+        raise ValueError("Feature dimension mismatch between doc_matrix and query_vector.")
+
+    # [1차]: 쿼리 벡터의 L2 노름(길이)이 0이면(OOV 등) 모든 문서 유사도를 0.0으로 반환합니다.
+    # [2차]: 사전에 아는 단어가 하나도 없는 검색어라면 계산기 오류 없이 전원 0점을 돌려줍니다.
+    q_norm = float(np.linalg.norm(q_vec))
+    if q_norm == 0.0:
+        return np.zeros(doc_matrix.shape[0], dtype=np.float64)
+
+    # [1차]: 각 문서 행의 L2 노름을 구하고, 0인 문서 행은 1.0으로 치환해 0 나눗셈을 방어합니다.
+    # [2차]: 혹시 내용이 비어 길이가 0인 문서가 섞여 있어도 나눗셈 오류가 안 나도록 쿠션을 깝니다.
+    doc_norms = np.linalg.norm(doc_matrix, axis=1)
+    safe_doc_norms = np.where(doc_norms > 0.0, doc_norms, 1.0)
+    # [1차]: 행렬-벡터 곱(@)으로 모든 문서와 쿼리의 내적을 한 번에 계산합니다.
+    # [2차]: 3,799개 문서와 검색어의 겹치는 정도를 단 한 줄의 곱셈으로 동시에 계산합니다.
+    dots = doc_matrix @ q_vec
+    # [1차]: 내적을 (문서 길이 × 쿼리 길이)로 나누어 코사인 유사도를 구하고 [0.0, 1.0] 범위로 클리핑합니다.
+    # [2차]: 부동소수점 미세 오차로 1.0000001이 나오지 않게 깔끔하게 0~1 사이 점수로 다듬습니다.
+    scores = np.where(doc_norms > 0.0, dots / (safe_doc_norms * q_norm), 0.0)
+    return np.clip(scores, 0.0, 1.0)
+
+
+def make_snippet(text: str, max_chars: int = 160) -> str:
+    """Collapse whitespace and truncate document text to a single-line snippet."""
+    # [1차]: 줄바꿈과 여러 공백을 단일 공백으로 합쳐 한 줄 문자열로 정리합니다.
+    # [2차]: 여러 줄로 퍼진 긴 글을 검색 결과창에 보기 좋게 한 줄로 납작하게 폅니다.
+    compact = " ".join(text.split())
+    # [1차]: 최대 길이 이하면 그대로 반환하고, 초과하면 끝을 자르고 '...'을 붙입니다.
+    # [2차]: 160자가 넘어가면 뒷부분을 깔끔하게 줄임표(...)로 마감합니다.
+    if len(compact) <= max_chars:
+        return compact
+    return compact[: max_chars - 3].rstrip() + "..."
+
+
+class CosineSearchEngine:
+    """TF-IDF + NumPy cosine similarity search engine with deterministic tie-breaking."""
+
+    def __init__(
+        self,
+        preprocessor: TextPreprocessor,
+        vectorizer: NumpyTfidfVectorizer,
+        doc_matrix: np.ndarray,
+        doc_ids: Sequence[int],
+        texts: Sequence[str],
+        snippet_chars: int = 160,
+    ) -> None:
+        # [1차]: 검색에 필요한 전처리기, TF-IDF 모델, 문서 행렬, 문서 ID·원문을 보관합니다.
+        # [2차]: 검색창 뒤편에 세탁기, 단어장, 도서관 색인표, 원본 책들을 모두 세팅해 둡니다.
+        self.preprocessor = preprocessor
+        self.vectorizer = vectorizer
+        self.doc_matrix = doc_matrix
+        self.doc_ids = list(doc_ids)
+        self.texts = list(texts)
+        self.snippet_chars = snippet_chars
+
+    def search(self, query: str, top_k: int = 5) -> List[Tuple[float, int, str]]:
+        """Return top-K most similar documents as (score, doc_id, text_snippet)."""
+        # [1차]: top_k가 0 이하이거나, 문서가 없거나, 빈 쿼리이면 즉시 빈 리스트를 반환합니다.
+        # [2차]: 검색어를 안 치거나 0개를 보여달라고 하면 괜히 계산하지 않고 빈 결과를 돌려줍니다.
+        if top_k <= 0 or not self.texts:
+            return []
+        if not query or not isinstance(query, str) or not query.strip():
+            return []
+
+        # [1차]: 쿼리를 문서와 동일한 전처리기로 토큰화하고, 남은 토큰이 없으면 빈 리스트를 반환합니다.
+        # [2차]: 'the and is'처럼 불용어만 입력한 경우 알맹이 단어가 없으니 빈 결과를 돌려줍니다.
+        query_tokens = self.preprocessor.tokenize(query)
+        if not query_tokens:
+            return []
+
+        # [1차]: 학습된 TF-IDF 벡터라이저로 쿼리를 1차원 벡터로 변환하고 전 문서와 코사인 유사도를 구합니다.
+        # [2차]: 검색어를 숫자 화살표로 바꾼 뒤 3,799개 문서 화살표와 일제히 각도를 재어 점수를 매깁니다.
+        query_vec = self.vectorizer.transform([query_tokens])[0]
+        scores = compute_cosine_similarity(self.doc_matrix, query_vec)
+
+        # [1차]: 점수 내림차순(-score), 동률 시 doc_id 오름차순으로 결정론적 정렬을 수행합니다.
+        # [2차]: 점수가 높은 문서부터 줄을 세우되, 완전 동점이면 번호가 빠른 문서를 먼저 보여줍니다.
+        ranked_indices = sorted(
+            range(len(self.doc_ids)),
+            key=lambda i: (-float(scores[i]), self.doc_ids[i]),
+        )
+
+        # [1차]: 요청한 top_k가 전체 문서 수를 넘지 않도록 클램핑한 뒤 상위 k개 튜플을 구성합니다.
+        # [2차]: 문서가 4개뿐인데 100개를 달라고 해도 에러 없이 있는 4개만 예쁘게 포장합니다.
+        k = min(top_k, len(ranked_indices))
+        results: List[Tuple[float, int, str]] = []
+        for idx in ranked_indices[:k]:
+            score = round(float(scores[idx]), 6)
+            doc_id = int(self.doc_ids[idx])
+            snippet = make_snippet(self.texts[idx], max_chars=self.snippet_chars)
+            results.append((score, doc_id, snippet))
+
+        return results
+
+
+################################################################################
+# FILE: src/classifier.py
+################################################################################
+"""Document classification experiment, evaluation metrics, and error analysis."""
+
+# [1차]: 분류 평가 결과를 구조화하기 위해 dataclass를 임포트합니다.
+# [2차]: 정확도·F1·혼동행렬·오답노트를 한 번에 담아 전달하는 성적표 양식입니다.
+from dataclasses import dataclass
+# [1차]: 결과 딕셔너리 및 시퀀스 타입 힌트를 임포트합니다.
+# [2차]: 성적표 각 칸에 어떤 자료형이 들어가는지 적어두는 안내 라벨입니다.
+from typing import Any, Dict, List, Sequence
+
+# [1차]: 특성 행렬과 레이블 배열 처리를 위해 NumPy를 임포트합니다.
+# [2차]: 분류 모델에 넣어줄 TF-IDF 숫자 표를 다루는 도구입니다.
+import numpy as np
+# [1차]: 기본선 선형 분류 모델(LogisticRegression)을 Scikit-learn에서 임포트합니다.
+# [2차]: 단어 가중치를 보고 각 주제일 확률을 계산해 분류하는 선형 채점기입니다.
+from sklearn.linear_model import LogisticRegression
+# [1차]: 정확도, 클래스별 리포트, 혼동 행렬, F1 점수를 계산하는 평가 함수를 임포트합니다.
+# [2차]: 시험 결과를 채점하고 과목별 점수와 오답 표를 뽑아주는 채점 도구 세트입니다.
+from sklearn.metrics import (
+    accuracy_score,
+    classification_report,
+    confusion_matrix,
+    f1_score,
+)
+# [1차]: 비교 대조군 모델인 Linear SVM(LinearSVC)을 임포트합니다.
+# [2차]: 주제들 사이에 가장 넓은 안전 도로(마진)를 그어 경계를 나누는 또 다른 선형 분류기입니다.
+from sklearn.svm import LinearSVC
+
+# [1차]: 오분류 문서를 읽기 좋게 한 줄 요약으로 자르기 위해 make_snippet을 임포트합니다.
+# [2차]: 틀린 문제를 오답노트에 적을 때 핵심 앞부분만 깔끔하게 발췌하는 가위입니다.
+from src.search_engine import make_snippet
+
+
+# [1차]: 분류 모델의 핵심 평가 지표와 오분류 샘플 목록을 보관하는 결과 데이터클래스입니다.
+# [2차]: 모델 이름, 총점, 혼동 행렬, 오답 노트 10건을 한데 묶은 최종 성적표입니다.
+@dataclass
+class ClassificationResult:
+    """Structured evaluation outputs for the TF-IDF classifier."""
+
+    model_name: str
+    accuracy: float
+    macro_f1: float
+    weighted_f1: float
+    confusion_matrix: List[List[int]]
+    target_names: List[str]
+    per_class_report: Dict[str, Any]
+    misclassified_samples: List[Dict[str, Any]]
+
+
+def build_classifier(model_type: str = "logistic_regression", random_state: int = 42):
+    """Instantiate baseline linear classifier (Logistic Regression or Linear SVM)."""
+    # [1차]: logistic_regression 선택 시 충분한 수렴을 위해 max_iter=1000과 고정 시드로 생성합니다.
+    # [2차]: 로지스틱 회귀 모델을 고르면 1,000번까지 꼼꼼히 공부하도록 설정해 꺼냅니다.
+    if model_type == "logistic_regression":
+        return LogisticRegression(max_iter=1000, random_state=random_state)
+    # [1차]: linear_svm 선택 시 LinearSVC를 dual='auto'와 고정 시드로 생성합니다.
+    # [2차]: 선형 SVM 모델을 고르면 데이터 크기에 맞춰 가장 빠른 풀이법을 자동 선택하게 꺼냅니다.
+    if model_type == "linear_svm":
+        return LinearSVC(random_state=random_state, dual="auto")
+    # [1차]: 지원하지 않는 모델 이름이 들어오면 명확한 ValueError를 발생시킵니다.
+    # [2차]: 지원하지 않는 모델 이름을 적으면 어떤 모델을 고를 수 있는지 안내하고 멈춥니다.
+    raise ValueError(
+        f"Unsupported model_type: {model_type}. Choose 'logistic_regression' or 'linear_svm'."
+    )
+
+
+def evaluate_classifier(
+    X_train: np.ndarray,
+    y_train: np.ndarray,
+    X_test: np.ndarray,
+    y_test: np.ndarray,
+    test_doc_ids: Sequence[int],
+    test_texts: Sequence[str],
+    target_names: Sequence[str],
+    model_type: str = "logistic_regression",
+    random_state: int = 42,
+    max_misclassified: int = 10,
+) -> ClassificationResult:
+    """Train classifier on TF-IDF features, compute metrics, and collect misclassified cases."""
+    # [1차]: 지정된 모델 인스턴스를 생성하고, 학습 데이터(X_train, y_train)로 학습한 뒤 테스트 데이터를 예측합니다.
+    # [2차]: 공부용 문제(80%)로 패턴을 익힌 뒤, 처음 보는 모의고사(20%)의 답안을 제출하게 합니다.
+    clf = build_classifier(model_type=model_type, random_state=random_state)
+    clf.fit(X_train, y_train)
+    y_pred = clf.predict(X_test)
+
+    # [1차]: 전체 정확도, Macro-F1(클래스 동등 평균), Weighted-F1(문서 수 가중 평균)을 계산합니다.
+    # [2차]: 전체 정답률과 더불어 특정 과목만 잘 찍은 건 아닌지 균형 점수(F1)까지 함께 채점합니다.
+    acc = float(accuracy_score(y_test, y_pred))
+    macro_f1 = float(f1_score(y_test, y_pred, average="macro", zero_division=0))
+    weighted_f1 = float(f1_score(y_test, y_pred, average="weighted", zero_division=0))
+    # [1차]: 실제 정답(행) vs 예측(열)의 4×4 혼동 행렬과 카테고리별 상세 리포트를 생성합니다.
+    # [2차]: 어떤 주제를 어떤 주제로 가장 많이 헷갈렸는지 한눈에 보여주는 오답 분포표를 만듭니다.
+    cm = confusion_matrix(y_test, y_pred, labels=list(range(len(target_names))))
+    report = classification_report(
+        y_test,
+        y_pred,
+        target_names=list(target_names),
+        output_dict=True,
+        zero_division=0,
+    )
+
+    # [1차]: 실제 정답과 예측이 다른 오분류 문서를 최대 max_misclassified건 수집합니다.
+    # [2차]: 모델이 틀린 문제들을 최대 10개까지 뽑아 실제 본문과 함께 오답노트에 기록합니다.
+    misclassified: List[Dict[str, Any]] = []
+    for idx, (true_y, pred_y) in enumerate(zip(y_test, y_pred)):
+        if int(true_y) != int(pred_y):
+            misclassified.append(
+                {
+                    "doc_id": int(test_doc_ids[idx]),
+                    "true_label": target_names[int(true_y)],
+                    "pred_label": target_names[int(pred_y)],
+                    "text_snippet": make_snippet(test_texts[idx], max_chars=220),
+                }
+            )
+            if len(misclassified) >= max_misclassified:
+                break
+
+    # [1차]: 소수점 4자리로 반올림된 지표와 혼동 행렬, 오분류 목록을 ClassificationResult로 반환합니다.
+    # [2차]: 채점이 끝난 최종 성적표와 오답노트를 깔끔하게 묶어 반환합니다.
+    return ClassificationResult(
+        model_name=model_type,
+        accuracy=round(acc, 4),
+        macro_f1=round(macro_f1, 4),
+        weighted_f1=round(weighted_f1, 4),
+        confusion_matrix=cm.tolist(),
+        target_names=list(target_names),
+        per_class_report=report,
+        misclassified_samples=misclassified,
+    )
+
+
+################################################################################
+# FILE: main.py
+################################################################################
+"""CLI entry point and module-level search() API for the TF-IDF NLP system."""
+
+# [1차]: 터미널 인자(--query, --topk, --run-all) 파싱을 위해 argparse를 임포트합니다.
+# [2차]: 사용자가 터미널에 입력한 명령어 옵션을 알아듣는 안내 데스크입니다.
+import argparse
+# [1차]: 실험 결과를 JSON 파일로 저장하기 위해 json 모듈을 임포트합니다.
+# [2차]: 실험 성적표를 다른 프로그램도 읽기 쉬운 표준 문서(JSON)로 저장하는 도구입니다.
+import json
+# [1차]: Windows 콘솔 UTF-8 출력 설정을 위해 sys 모듈을 임포트합니다.
+# [2차]: 터미널 화면에 한글이 깨지지 않고 예쁘게 출력되도록 제어하는 시스템 도구입니다.
+import sys
+# [1차]: 함수 시그니처 타입 힌트를 위해 typing 모듈을 임포트합니다.
+# [2차]: 함수의 입출력 규격을 명확히 적어두는 안내 라벨입니다.
+from typing import Any, Dict, List, Optional, Tuple
+
+# [1차]: 프로젝트 내부의 분류기, 설정, 데이터 로더, 전처리기, 검색 엔진, TF-IDF 모듈을 임포트합니다.
+# [2차]: 주방(전처리)·도서관(TF-IDF)·나침반(검색)·우체국(분류) 담당자들을 한자리에 불러 모읍니다.
+from src.classifier import evaluate_classifier
+from src.config import ARTIFACTS_DIR, DEFAULT_CONFIG, PipelineConfig
+from src.data_loader import load_newsgroups_dataset, split_dataset
+from src.preprocessor import TextPreprocessor
+from src.search_engine import CosineSearchEngine
+from src.tfidf import NumpyTfidfVectorizer, verify_against_sklearn
+
+
+# [1차]: search() 함수 반복 호출 시 매번 코퍼스를 재학습하지 않도록 엔진을 캐싱하는 전역 변수입니다.
+# [2차]: 한 번 켜둔 검색 엔진을 메모리에 유지해 두 번째 검색부터는 0.01초 만에 답하게 하는 캐시입니다.
+_CACHED_ENGINE: Optional[CosineSearchEngine] = None
+
+
+def _configure_utf8_stdout() -> None:
+    """Ensure UTF-8 console output on Windows terminals."""
+    # [1차]: 표준 출력 스트림이 reconfigure를 지원하면 UTF-8 인코딩으로 재설정합니다.
+    # [2차]: 윈도우 기본 콘솔(CP949)에서 한글이 깨지는 사고를 미리 막아주는 안전장치입니다.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+
+def build_search_engine(config: PipelineConfig = DEFAULT_CONFIG) -> CosineSearchEngine:
+    """Load corpus, preprocess, fit NumPy TF-IDF, and build search engine."""
+    # [1차]: 데이터 로드 → 전처리 → NumPy TF-IDF 행렬 구축 순으로 검색 엔진을 조립합니다.
+    # [2차]: 책을 가져와 세탁하고 색인표를 만든 뒤, 바로 검색할 수 있는 엔진으로 조립합니다.
+    bundle = load_newsgroups_dataset(config)
+    preprocessor = TextPreprocessor(min_token_len=config.min_token_len)
+    tokenized_docs = preprocessor.preprocess_corpus(bundle.texts)
+
+    vectorizer = NumpyTfidfVectorizer(
+        min_df=config.min_df,
+        max_df=config.max_df,
+        max_features=config.max_features,
+        sublinear_tf=config.sublinear_tf,
+        smooth_idf=config.smooth_idf,
+        norm=config.norm,
+    )
+    doc_matrix = vectorizer.fit_transform(tokenized_docs)
+    return CosineSearchEngine(
+        preprocessor=preprocessor,
+        vectorizer=vectorizer,
+        doc_matrix=doc_matrix,
+        doc_ids=bundle.doc_ids,
+        texts=bundle.texts,
+        snippet_chars=config.snippet_chars,
+    )
+
+
+def search(query: str, top_k: int = 5) -> List[Tuple[float, int, str]]:
+    """Module-level search API matching signature search(query: str) -> List[(score, doc_id, text_snippet)]."""
+    # [1차]: 최초 호출 시에만 검색 엔진을 생성해 전역 캐시에 보관하고, 이후에는 즉시 재사용합니다.
+    # [2차]: 처음 검색할 때만 도서관 색인을 펼치고, 다음 질문부터는 펼쳐둔 책에서 바로 찾아줍니다.
+    global _CACHED_ENGINE
+    if _CACHED_ENGINE is None:
+        _CACHED_ENGINE = build_search_engine(DEFAULT_CONFIG)
+    return _CACHED_ENGINE.search(query, top_k=top_k)
+
+
+def run_full_experiment(
+    config: PipelineConfig = DEFAULT_CONFIG,
+    save_json: bool = True,
+) -> Dict[str, Any]:
+    """Execute end-to-end preprocessing, TF-IDF verification, search, and classification."""
+    # [1차]: 전체 데이터셋을 로드하고 모든 문서를 전처리(토큰화 + 불용어 제거)합니다.
+    # [2차]: 3,799개 문서를 한꺼번에 불러와 깨끗한 단어 꾸러미로 손질합니다.
+    bundle = load_newsgroups_dataset(config)
+    preprocessor = TextPreprocessor(min_token_len=config.min_token_len)
+    tokenized_all = preprocessor.preprocess_corpus(bundle.texts)
+
+    # [1차]: 순수 NumPy TF-IDF를 학습하고 Scikit-learn TfidfVectorizer와 오차(< 1e-6)를 검증합니다.
+    # [2차]: 우리가 만든 TF-IDF 계산기를 공식 정답지(Scikit-learn)와 대조해 정확도를 검산합니다.
+    full_vectorizer = NumpyTfidfVectorizer(
+        min_df=config.min_df,
+        max_df=config.max_df,
+        max_features=config.max_features,
+        sublinear_tf=config.sublinear_tf,
+        smooth_idf=config.smooth_idf,
+        norm=config.norm,
+    )
+    verification = verify_against_sklearn(
+        tokenized_all,
+        full_vectorizer,
+        tolerance=config.tolerance,
+    )
+    full_matrix = full_vectorizer.transform(tokenized_all)
+
+    # [1차]: 4개 주제별 대표 쿼리로 코사인 유사도 Top-5 검색 데모를 실행합니다.
+    # [2차]: 우주·야구·그래픽·의학 검색어를 하나씩 넣어 검색 엔진이 제 주제를 잘 찾는지 테스트합니다.
+    engine = CosineSearchEngine(
+        preprocessor=preprocessor,
+        vectorizer=full_vectorizer,
+        doc_matrix=full_matrix,
+        doc_ids=bundle.doc_ids,
+        texts=bundle.texts,
+        snippet_chars=config.snippet_chars,
+    )
+    sample_queries = [
+        "NASA space shuttle orbit launch satellite",
+        "baseball pitcher home run batting average",
+        "3D image rendering polygon ray tracing",
+        "medical treatment patient disease doctor symptoms",
+    ]
+    search_demos = {
+        q: [
+            {"score": s, "doc_id": d, "text_snippet": snip}
+            for s, d, snip in engine.search(q, top_k=config.default_top_k)
+        ]
+        for q in sample_queries
+    }
+
+    # [1차]: Stratified 8:2 분할 후 Data Leakage 방지를 위해 X_train에만 fit, X_test에는 transform만 수행합니다.
+    # [2차]: 시험 문제(20%)의 단어를 미리 엿보지 않도록 공부용(80%)만으로 단어장을 따로 만듭니다.
+    train_ids, test_ids, train_texts, test_texts, y_train, y_test = split_dataset(
+        bundle,
+        test_size=config.test_size,
+        random_state=config.random_state,
+    )
+    train_tokens = preprocessor.preprocess_corpus(train_texts)
+    test_tokens = preprocessor.preprocess_corpus(test_texts)
+
+    clf_vectorizer = NumpyTfidfVectorizer(
+        min_df=config.min_df,
+        max_df=config.max_df,
+        max_features=config.max_features,
+        sublinear_tf=config.sublinear_tf,
+        smooth_idf=config.smooth_idf,
+        norm=config.norm,
+    )
+    X_train = clf_vectorizer.fit_transform(train_tokens)
+    X_test = clf_vectorizer.transform(test_tokens)
+
+    # [1차]: Logistic Regression과 Linear SVM 두 가지 선형 분류 모델을 동일 조건에서 평가합니다.
+    # [2차]: 두 명의 분류 전문가에게 똑같은 시험지를 풀게 해 성적과 오답노트를 비교합니다.
+    lr_result = evaluate_classifier(
+        X_train=X_train,
+        y_train=y_train,
+        X_test=X_test,
+        y_test=y_test,
+        test_doc_ids=test_ids,
+        test_texts=test_texts,
+        target_names=bundle.target_names,
+        model_type="logistic_regression",
+        random_state=config.random_state,
+        max_misclassified=10,
+    )
+    svm_result = evaluate_classifier(
+        X_train=X_train,
+        y_train=y_train,
+        X_test=X_test,
+        y_test=y_test,
+        test_doc_ids=test_ids,
+        test_texts=test_texts,
+        target_names=bundle.target_names,
+        model_type="linear_svm",
+        random_state=config.random_state,
+        max_misclassified=10,
+    )
+
+    # [1차]: 카테고리별 문서 분포와 모든 실험 결과를 하나의 딕셔너리로 종합합니다.
+    # [2차]: 데이터 통계, 검산 결과, 검색 예시, 분류 성적표를 한 권의 결과 보고서로 묶습니다.
+    class_counts = {
+        name: int((bundle.labels == idx).sum())
+        for idx, name in enumerate(bundle.target_names)
+    }
+
+    summary: Dict[str, Any] = {
+        "dataset": {
+            "name": "20 Newsgroups (4 categories)",
+            "categories": bundle.target_names,
+            "total_docs": len(bundle),
+            "train_docs": len(train_ids),
+            "test_docs": len(test_ids),
+            "class_counts": class_counts,
+        },
+        "tfidf_verification": verification,
+        "search_demos": search_demos,
+        "classification": {
+            "logistic_regression": {
+                "accuracy": lr_result.accuracy,
+                "macro_f1": lr_result.macro_f1,
+                "weighted_f1": lr_result.weighted_f1,
+                "confusion_matrix": lr_result.confusion_matrix,
+                "per_class_report": lr_result.per_class_report,
+                "misclassified_samples": lr_result.misclassified_samples,
+            },
+            "linear_svm": {
+                "accuracy": svm_result.accuracy,
+                "macro_f1": svm_result.macro_f1,
+                "weighted_f1": svm_result.weighted_f1,
+                "confusion_matrix": svm_result.confusion_matrix,
+                "per_class_report": svm_result.per_class_report,
+                "misclassified_samples": svm_result.misclassified_samples,
+            },
+        },
+    }
+
+    # [1차]: save_json=True이면 artifacts/experiment_results.json 파일로 직렬화하여 저장합니다.
+    # [2차]: 완성된 결과 보고서를 나중에 차트 그리기와 검증 러너가 읽을 수 있게 파일로 저장합니다.
+    if save_json:
+        ARTIFACTS_DIR.mkdir(parents=True, exist_ok=True)
+        out_path = ARTIFACTS_DIR / "experiment_results.json"
+        out_path.write_text(
+            json.dumps(summary, indent=2, ensure_ascii=False),
+            encoding="utf-8",
+        )
+
+    return summary
+
+
+def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
+    """Parse CLI arguments for document search or full experiment execution."""
+    # [1차]: --query, --topk, --run-all 옵션을 등록하는 ArgumentParser를 구성합니다.
+    # [2차]: 터미널에서 어떤 스위치를 켤 수 있는지 메뉴판을 정의합니다.
+    parser = argparse.ArgumentParser(
+        description="NumPy TF-IDF Document Search & Classification System"
+    )
+    parser.add_argument(
+        "--query",
+        type=str,
+        default=None,
+        help="Search query text (e.g., 'NASA space shuttle orbit')",
+    )
+    parser.add_argument(
+        "--topk",
+        type=int,
+        default=DEFAULT_CONFIG.default_top_k,
+        help="Number of top similar documents to return (default: 5)",
+    )
+    parser.add_argument(
+        "--run-all",
+        action="store_true",
+        help="Run full verification, search demos, and classification benchmark",
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    """Main CLI dispatcher."""
+    # [1차]: 한글 출력 인코딩을 보장하고 CLI 인자를 파싱합니다.
+    # [2차]: 콘솔 한글 깨짐 방지 스위치를 켜고 사용자의 명령을 읽습니다.
+    _configure_utf8_stdout()
+    args = parse_args(argv)
+
+    # [1차]: --run-all 플래그가 켜져 있으면 전체 검증·검색·분류 실험을 실행하고 요약을 출력합니다.
+    # [2차]: 전체 실험 버튼을 눌렀으면 모든 실험을 돌리고 핵심 성적표를 화면에 보여줍니다.
+    if args.run_all:
+        summary = run_full_experiment(DEFAULT_CONFIG, save_json=True)
+        ver = summary["tfidf_verification"]
+        lr = summary["classification"]["logistic_regression"]
+        svm = summary["classification"]["linear_svm"]
+        print("=" * 68)
+        print("TF-IDF Document Search & Classification — Full Experiment Summary")
+        print("=" * 68)
+        print(f"Dataset       : {summary['dataset']['name']} ({summary['dataset']['total_docs']} docs)")
+        print(f"TF-IDF Matrix : {ver['matrix_shape']} | Vocab Match: {ver['vocab_match']}")
+        print(f"Max Abs Diff  : {ver['max_abs_diff']:.3e} (Tolerance: {ver['tolerance']:.1e}) -> {'PASS' if ver['passed'] else 'FAIL'}")
+        print(f"LogisticReg   : Accuracy={lr['accuracy']:.4f}, Macro-F1={lr['macro_f1']:.4f}")
+        print(f"LinearSVC     : Accuracy={svm['accuracy']:.4f}, Macro-F1={svm['macro_f1']:.4f}")
+        print(f"Saved JSON    : {ARTIFACTS_DIR / 'experiment_results.json'}")
+        return 0
+
+    # [1차]: --query 인자가 주어지면 search()를 호출해 Top-K 문서를 번호와 함께 출력합니다.
+    # [2차]: 검색어를 입력했으면 가장 비슷한 문서 5개를 순위·점수·요약문과 함께 보여줍니다.
+    if args.query is not None:
+        results = search(args.query, top_k=args.topk)
+        print(f"\n[Search Query] \"{args.query}\" (Top-{args.topk})")
+        print("-" * 68)
+        if not results:
+            print("No matching documents found (empty query or all tokens OOV/stopwords).")
+            return 0
+        for rank, (score, doc_id, snippet) in enumerate(results, start=1):
+            print(f"{rank}. [score={score:.4f} | doc_id={doc_id}] {snippet}")
+        return 0
+
+    # [1차]: 아무 인자도 주지 않으면 간단한 사용법을 안내하고 정상 종료(0)합니다.
+    # [2차]: 빈손으로 실행하면 어떤 옵션을 넣어야 하는지 친절히 안내합니다.
+    print("Use --query \"...\" --topk 5 or --run-all. Run with -h for help.")
+    return 0
+
+
+# [1차]: 스크립트가 직접 실행될 때만 main()을 호출하고 반환 코드를 종료 상태로 전달합니다.
+# [2차]: 다른 파일에서 search() 함수만 빌려 쓸 때는 터미널 출력이 멋대로 실행되지 않게 막아줍니다.
+if __name__ == "__main__":
+    raise SystemExit(main())
+

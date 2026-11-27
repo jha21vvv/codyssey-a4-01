@@ -1,0 +1,419 @@
+{
+  "dataset": {
+    "name": "20 Newsgroups (4 categories)",
+    "categories": [
+      "comp.graphics",
+      "rec.sport.baseball",
+      "sci.med",
+      "sci.space"
+    ],
+    "total_docs": 3799,
+    "train_docs": 3039,
+    "test_docs": 760,
+    "class_counts": {
+      "comp.graphics": 950,
+      "rec.sport.baseball": 942,
+      "sci.med": 955,
+      "sci.space": 952
+    }
+  },
+  "tfidf_verification": {
+    "passed": true,
+    "tolerance": 1e-06,
+    "max_abs_diff": 6.661338147750939e-16,
+    "mean_abs_diff": 6.42769679735118e-20,
+    "vocab_match": true,
+    "shape_match": true,
+    "matrix_shape": [
+      3799,
+      8046
+    ],
+    "sklearn_params": {
+      "analyzer": "identity (pre-tokenized)",
+      "lowercase": false,
+      "norm": "l2",
+      "use_idf": true,
+      "smooth_idf": true,
+      "sublinear_tf": false,
+      "min_df": 5,
+      "max_df": 0.85,
+      "max_features": null
+    }
+  },
+  "search_demos": {
+    "NASA space shuttle orbit launch satellite": [
+      {
+        "score": 0.432121,
+        "doc_id": 2694,
+        "text_snippet": "COMMERCIAL SPACE NEWS/SPACE TECHNOLOGY INVESTOR NUMBER 22 This is number twenty-two in an irregular series on commercial space activities. The commentaries i..."
+      },
+      {
+        "score": 0.401883,
+        "doc_id": 2602,
+        "text_snippet": "Archive-name: space/schedule Last-modified: $Date: 93/04/01 14:39:23 $ SPACE SHUTTLE ANSWERS, LAUNCH SCHEDULES, TV COVERAGE SHUTTLE LAUNCHINGS AND LANDINGS;..."
+      },
+      {
+        "score": 0.369244,
+        "doc_id": 2089,
+        "text_snippet": "Archive-name: space/controversy Last-modified: $Date: 93/04/01 14:39:06 $ CONTROVERSIAL QUESTIONS These issues periodically come up with much argument and fe..."
+      },
+      {
+        "score": 0.354473,
+        "doc_id": 3535,
+        "text_snippet": "Brian Yamauchi asks: [Regarding orbital billboards...] Well, I had been collecting data for next edition of the Commercial Space News/Space Technology Invest..."
+      },
+      {
+        "score": 0.337309,
+        "doc_id": 1270,
+        "text_snippet": "Archive-name: space/addresses Last-modified: $Date: 93/04/01 14:38:55 $ CONTACTING NASA, ESA, AND OTHER SPACE AGENCIES/COMPANIES Many space activities center..."
+      }
+    ],
+    "baseball pitcher home run batting average": [
+      {
+        "score": 0.295573,
+        "doc_id": 2922,
+        "text_snippet": "Ah, but the illusion in football is that there is always lots of action and a sense of urgency because of the game clock (not all the time, but it happens wh..."
+      },
+      {
+        "score": 0.262382,
+        "doc_id": 3769,
+        "text_snippet": "BASEBALL.....ALWAYS how he"
+      },
+      {
+        "score": 0.261541,
+        "doc_id": 64,
+        "text_snippet": "Quite honestly, this one is ridiculous. Consider the following scenario: Runner on third. As the pitcher starts to throw home, the runner takes off for home..."
+      },
+      {
+        "score": 0.258025,
+        "doc_id": 687,
+        "text_snippet": "Okay, I'll bite. How can OBP be *lower* than batting average? Sac flies or something?"
+      },
+      {
+        "score": 0.256828,
+        "doc_id": 836,
+        "text_snippet": "anyone know the outcome of tonight's jays game? -home runs? -winning pitcher?"
+      }
+    ],
+    "3D image rendering polygon ray tracing": [
+      {
+        "score": 0.357485,
+        "doc_id": 3710,
+        "text_snippet": "Yes. There are many methods of rendering, raytracing is one of them. You didn't say what you mean by rendering, so I won't guess. Methods of rendering includ..."
+      },
+      {
+        "score": 0.322225,
+        "doc_id": 1632,
+        "text_snippet": "See the article \"An Efficient Ray-Polygon Intersection,\" p. 390 in Graphics Gems (ISBN 0-12-286165-5). The second step, intersecting the polygon, does what y..."
+      },
+      {
+        "score": 0.316383,
+        "doc_id": 548,
+        "text_snippet": "The idea is to clip one polygon using another polygon (not necessarily rectangular) as a window. My problem then is in finding out all the new vertices of th..."
+      },
+      {
+        "score": 0.302131,
+        "doc_id": 1260,
+        "text_snippet": "Basically, there are two algorithms determining whether a point is inside, outside or on the polygon. The first one is Ray (or half line) method. In this met..."
+      },
+      {
+        "score": 0.293195,
+        "doc_id": 3668,
+        "text_snippet": "Does anyone truely understand the \"INVALID NORMAL ARRAY\" error 3ds gives you while rendering? It seems to present itself while rendering complicated images...."
+      }
+    ],
+    "medical treatment patient disease doctor symptoms": [
+      {
+        "score": 0.303101,
+        "doc_id": 3127,
+        "text_snippet": "Here is a press release from Huntington Medical Research Institutes. New Method For Diagnosing Alzheimer's Disease Discovered at Huntington Medical Research..."
+      },
+      {
+        "score": 0.301859,
+        "doc_id": 3481,
+        "text_snippet": "Herman, I would think you of all people would/could distinguish between \"health\" and \"treatment of disease.\" All the prevention medicine people preach this a..."
+      },
+      {
+        "score": 0.275655,
+        "doc_id": 1927,
+        "text_snippet": "My wife and I are in the process of selecting a pediatrician for our first child (due June 15th). We interviewed a young doctor last week and were very impre..."
+      },
+      {
+        "score": 0.273448,
+        "doc_id": 3753,
+        "text_snippet": "I have a 42 yr old male friend, misdiagnosed as having osteopporosis for two years, who recently found out that his illness is the rare Gaucher's disease. Ga..."
+      },
+      {
+        "score": 0.2585,
+        "doc_id": 2809,
+        "text_snippet": "Point 1: I'm beginning to see that *part* of the disagreements about the whole \"yeast issue\" is on differing perceptions and on differing meanings of words...."
+      }
+    ]
+  },
+  "classification": {
+    "logistic_regression": {
+      "accuracy": 0.9408,
+      "macro_f1": 0.9407,
+      "weighted_f1": 0.9407,
+      "confusion_matrix": [
+        [
+          182,
+          3,
+          2,
+          3
+        ],
+        [
+          2,
+          181,
+          2,
+          3
+        ],
+        [
+          4,
+          4,
+          178,
+          5
+        ],
+        [
+          8,
+          6,
+          3,
+          174
+        ]
+      ],
+      "per_class_report": {
+        "comp.graphics": {
+          "precision": 0.9285714285714286,
+          "recall": 0.9578947368421052,
+          "f1-score": 0.9430051813471502,
+          "support": 190.0
+        },
+        "rec.sport.baseball": {
+          "precision": 0.9329896907216495,
+          "recall": 0.9627659574468085,
+          "f1-score": 0.9476439790575917,
+          "support": 188.0
+        },
+        "sci.med": {
+          "precision": 0.9621621621621622,
+          "recall": 0.9319371727748691,
+          "f1-score": 0.946808510638298,
+          "support": 191.0
+        },
+        "sci.space": {
+          "precision": 0.9405405405405406,
+          "recall": 0.9109947643979057,
+          "f1-score": 0.9255319148936171,
+          "support": 191.0
+        },
+        "accuracy": 0.9407894736842105,
+        "macro avg": {
+          "precision": 0.9410659554989452,
+          "recall": 0.9408981578654221,
+          "f1-score": 0.9407473964841642,
+          "support": 760.0
+        },
+        "weighted avg": {
+          "precision": 0.941114275658497,
+          "recall": 0.9407894736842105,
+          "f1-score": 0.9407172023623441,
+          "support": 760.0
+        }
+      },
+      "misclassified_samples": [
+        {
+          "doc_id": 272,
+          "true_label": "sci.med",
+          "pred_label": "comp.graphics",
+          "text_snippet": "Think we can lose the sci.image.processing group from this thread, folks? Thanks bunches. spl"
+        },
+        {
+          "doc_id": 1220,
+          "true_label": "sci.med",
+          "pred_label": "comp.graphics",
+          "text_snippet": "HELP! Maybe anybody know names of conferences in Please help Me find any information for next keywords: echocardiography and cardiology+dopler I hawe no informatins on this subjects 2 years becouse i leave in Tbilisy...."
+        },
+        {
+          "doc_id": 943,
+          "true_label": "sci.space",
+          "pred_label": "sci.med",
+          "text_snippet": "Gee, I feel so ignorant now... Research, then post."
+        },
+        {
+          "doc_id": 3580,
+          "true_label": "sci.med",
+          "pred_label": "rec.sport.baseball",
+          "text_snippet": "I heard a great Civil War story... A guy on the battlfield is shot in the groin, the bullet continues on it's path, and lodges in the abdomen of a female spectator. Lo and behold.... As the legend goes, both parents s..."
+        },
+        {
+          "doc_id": 2929,
+          "true_label": "comp.graphics",
+          "pred_label": "sci.med",
+          "text_snippet": "It was brought to my attention that there was an oversight in the SIGKids Research Showcase Call for Participation and Entry Form. Please note that the SIGKids Research Showcase is part of SIGGRAPH '93, August 1-6, 19..."
+        },
+        {
+          "doc_id": 2453,
+          "true_label": "sci.space",
+          "pred_label": "sci.med",
+          "text_snippet": "This question comes up frequently enough that there should be a faq about it..."
+        },
+        {
+          "doc_id": 2206,
+          "true_label": "rec.sport.baseball",
+          "pred_label": "sci.space",
+          "text_snippet": "And you know what? There is no such method inherent in real life either. So I would assume you would endorse the notion that we cannot state, with any level of objectivity, that Mother Theresa has accomplished more go..."
+        },
+        {
+          "doc_id": 1786,
+          "true_label": "sci.med",
+          "pred_label": "comp.graphics",
+          "text_snippet": "I understand Robert Centor has a program called ROC ANALYZER, that can be used to do receiver operating characteristic (ROC) curve analysis. Does anyone know if this is avaliable from an FTP site? If not, does anyone..."
+        },
+        {
+          "doc_id": 2112,
+          "true_label": "sci.med",
+          "pred_label": "sci.space",
+          "text_snippet": "Wow, the WWII channel did something not-WWII? The graphics capabilities of the computers were very faked for movie audiences who have not ability or patience with numbers. The book was more realistic in that respect...."
+        },
+        {
+          "doc_id": 1834,
+          "true_label": "rec.sport.baseball",
+          "pred_label": "sci.med",
+          "text_snippet": "Look, asshole, I got him confused with somebody else. I didn't flame you, and I would appreciate it if you extended me the same courtesy. No, I don't know everything in the world. Does that surprise you?"
+        }
+      ]
+    },
+    "linear_svm": {
+      "accuracy": 0.9342,
+      "macro_f1": 0.934,
+      "weighted_f1": 0.934,
+      "confusion_matrix": [
+        [
+          181,
+          3,
+          2,
+          4
+        ],
+        [
+          2,
+          182,
+          2,
+          2
+        ],
+        [
+          3,
+          6,
+          179,
+          3
+        ],
+        [
+          7,
+          10,
+          6,
+          168
+        ]
+      ],
+      "per_class_report": {
+        "comp.graphics": {
+          "precision": 0.9378238341968912,
+          "recall": 0.9526315789473684,
+          "f1-score": 0.9451697127937337,
+          "support": 190.0
+        },
+        "rec.sport.baseball": {
+          "precision": 0.9054726368159204,
+          "recall": 0.9680851063829787,
+          "f1-score": 0.93573264781491,
+          "support": 188.0
+        },
+        "sci.med": {
+          "precision": 0.9470899470899471,
+          "recall": 0.93717277486911,
+          "f1-score": 0.9421052631578948,
+          "support": 191.0
+        },
+        "sci.space": {
+          "precision": 0.9491525423728814,
+          "recall": 0.8795811518324608,
+          "f1-score": 0.9130434782608695,
+          "support": 191.0
+        },
+        "accuracy": 0.9342105263157895,
+        "macro avg": {
+          "precision": 0.93488474011891,
+          "recall": 0.9343676530079795,
+          "f1-score": 0.934012775506852,
+          "support": 760.0
+        },
+        "weighted avg": {
+          "precision": 0.9349969732976351,
+          "recall": 0.9342105263157895,
+          "f1-score": 0.9339913063565742,
+          "support": 760.0
+        }
+      },
+      "misclassified_samples": [
+        {
+          "doc_id": 272,
+          "true_label": "sci.med",
+          "pred_label": "comp.graphics",
+          "text_snippet": "Think we can lose the sci.image.processing group from this thread, folks? Thanks bunches. spl"
+        },
+        {
+          "doc_id": 90,
+          "true_label": "comp.graphics",
+          "pred_label": "sci.space",
+          "text_snippet": "Try graPHIGS from IBM... It is an excellent package! :^) Doug"
+        },
+        {
+          "doc_id": 1220,
+          "true_label": "sci.med",
+          "pred_label": "rec.sport.baseball",
+          "text_snippet": "HELP! Maybe anybody know names of conferences in Please help Me find any information for next keywords: echocardiography and cardiology+dopler I hawe no informatins on this subjects 2 years becouse i leave in Tbilisy...."
+        },
+        {
+          "doc_id": 943,
+          "true_label": "sci.space",
+          "pred_label": "sci.med",
+          "text_snippet": "Gee, I feel so ignorant now... Research, then post."
+        },
+        {
+          "doc_id": 3580,
+          "true_label": "sci.med",
+          "pred_label": "rec.sport.baseball",
+          "text_snippet": "I heard a great Civil War story... A guy on the battlfield is shot in the groin, the bullet continues on it's path, and lodges in the abdomen of a female spectator. Lo and behold.... As the legend goes, both parents s..."
+        },
+        {
+          "doc_id": 2453,
+          "true_label": "sci.space",
+          "pred_label": "sci.med",
+          "text_snippet": "This question comes up frequently enough that there should be a faq about it..."
+        },
+        {
+          "doc_id": 796,
+          "true_label": "sci.space",
+          "pred_label": "sci.med",
+          "text_snippet": "The Japanese are still on the learning curve as far as nuclear power goes. This means that unlike the Germans (who do great things all by themselves) the Japanese tie up with foreign companies. The major one is Mitsub..."
+        },
+        {
+          "doc_id": 2206,
+          "true_label": "rec.sport.baseball",
+          "pred_label": "sci.space",
+          "text_snippet": "And you know what? There is no such method inherent in real life either. So I would assume you would endorse the notion that we cannot state, with any level of objectivity, that Mother Theresa has accomplished more go..."
+        },
+        {
+          "doc_id": 1786,
+          "true_label": "sci.med",
+          "pred_label": "comp.graphics",
+          "text_snippet": "I understand Robert Centor has a program called ROC ANALYZER, that can be used to do receiver operating characteristic (ROC) curve analysis. Does anyone know if this is avaliable from an FTP site? If not, does anyone..."
+        },
+        {
+          "doc_id": 2112,
+          "true_label": "sci.med",
+          "pred_label": "sci.space",
+          "text_snippet": "Wow, the WWII channel did something not-WWII? The graphics capabilities of the computers were very faked for movie audiences who have not ability or patience with numbers. The book was more realistic in that respect...."
+        }
+      ]
+    }
+  }
+}
