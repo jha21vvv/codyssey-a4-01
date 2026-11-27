@@ -157,3 +157,37 @@ REQ-6   | PASS   | Matplotlib 다이어그램 생성 & 상대경로 준수 | 6 P
 OVERALL VERDICT: ALL CHECKS PASSED
 ====================================================================================
 ```
+
+---
+
+## 6. 평가자 라이브 시연 — 문서 1건 처리 과정 X-Ray 추적 (`scripts/demo_trace.py`)
+
+특정 문서를 입력했을 때 **① 원문 → ② 전처리/토큰화(제거 불용어·OOV 포함) → ③ NumPy TF-IDF(`TF × Smooth IDF → L2`) → ④ 분류 모델 확률 및 단어별 판단 기여도(`TF-IDF × 모델 가중치 w`) → ⑤ 코사인 유사도 Top-3 검색**까지 전체 의사결정 과정을 투명하게 추적하는 시연 스크립트입니다.
+
+### 시연 실행 명령어
+```bash
+# 1. 기본 시연: 테스트셋 정분류 성공 1건(doc_id=3392) + BoW 한계 오분류 1건(doc_id=272) 자동 비교
+python scripts/demo_trace.py
+
+# 2. 특정 테스트 문서 지정 시연 (예: doc_id=1786 의학 ROC 곡선 글)
+python scripts/demo_trace.py --doc-id 1786
+
+# 3. 평가자 즉석 입력 문장 라이브 판정 시연
+python scripts/demo_trace.py --text "NASA launched a new rocket into Mars orbit yesterday"
+```
+
+### 실제 시연 출력 예시 (정분류 vs BoW 한계 오분류)
+```text
+>>> [시연 1/2] 정상 분류 성공 사례 (doc_id=3392 | 실제 정답: sci.med)
+[STEP 2] 정제 후 4335개 → 불용어/단글자 1631개 제거 → 사전 등록 1957개 / OOV 337개
+[STEP 3] 상위 TF-IDF: malaria(L2=0.3583), hiv(0.3070), health(0.2293), vaccine(0.2213)
+[STEP 4] 분류 확률: sci.med 92.8% ◀ 최종 예측 [✅ 정답 일치!]
+  • 판단 근거 Top-3 (x·w): health(+0.4427), medical(+0.2449), disease(+0.2078)
+[STEP 5] 코사인 유사도 Top-3: doc_id=724(sci.med, 0.5366), 3027(sci.med, 0.4818), 2073(sci.med, 0.4374)
+
+>>> [시연 2/2] BoW 한계 오분류 사례 (doc_id=272 | 실제 정답: sci.med)
+[STEP 1] "Think we can lose the sci.image.processing group from this thread, folks? Thanks bunches. spl"
+[STEP 2] 불용어 6개(['think','we','can','the','from','this']) 제거 → 사전 등록 8개 / OOV 2개(['bunches','spl'])
+[STEP 4] 분류 확률: comp.graphics 50.6% ◀ 최종 예측 (vs sci.med 24.9%) [❌ 오분류 (BoW 한계 사례!)]
+  • 판단 근거 Top-3 (x·w): image(+0.7624), thanks(+0.3260), group(+0.2109)  ← 'lose' 기여도 +0.0005 (부정 문맥 상실)
+```
