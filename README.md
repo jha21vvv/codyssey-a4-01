@@ -89,6 +89,7 @@
 1. **N-gram (Bi-gram / Tri-gram) 확장**: `"not good"`, `"ROC curve"`, `"space shuttle"` 같은 연속 구문 정보를 반영해 어순 상실 문제를 부분 완화할 수 있습니다.
 2. **Subword / 분산 표현 (FastText, Word2Vec)**: `echocardiography`나 오타(`informatins`) 같은 OOV 단어도 문자 단위(Subword)나 의미 공간에서 유사 벡터로 처리할 수 있습니다.
 3. **문맥 기반 임베딩 (BERT / Sentence-BERT)**: Self-Attention으로 주변 문맥을 동적으로 반영해 다의어(`image`, `curve`, `program`)와 부정 표현을 정확히 구분할 수 있습니다.
+4. **1M+ 대규모 스케일 대응 아키텍처**: 현행 순수 NumPy Dense 행렬은 100만 건($V=100\text{K}$) 기준 ~800 GB 메모리가 필요하므로, 프로덕션 확장 시 **CSR 희소 저장소(~644 MB)** → **역색인 + Block-Max WAND(p95 ~25 ms)** → **HNSW/IVF-PQ ANN 하이브리드 검색** → **분산 샤딩(Scatter-Gather + Global IDF)** → **Kafka + LSM 세그먼트 증분 색인 및 `SGDClassifier.partial_fit()` 스트리밍 학습**으로 전환합니다. 상세 용량·지연 추정표는 [REPORT.md](REPORT.md) 섹션 4에 정리했습니다.
 
 ---
 

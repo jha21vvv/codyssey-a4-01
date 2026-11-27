@@ -7,10 +7,13 @@
 * 전처리 로직을 바꾸지 않고도 TF-IDF 파라미터(`smooth_idf`, `sublinear_tf`, `norm`)만 독립적으로 실험할 수 있습니다.
 * 검색 엔진과 분류기 모두 동일한 `NumpyTfidfVectorizer`를 재사용하면서도, 분류기는 `X_train` 전용 `fit()`을 강제하여 Data Leakage를 원천 차단합니다.
 
-### 1-2. 시간·공간 복잡도 및 메모리 계산
+### 1-2. 시간·공간 복잡도 및 메모리 계산 (현행 3.8K vs 1M+ 병목 진단)
 * **어휘 구축 (`fit`)**: 전체 문서 수 $N=3{,}799$, 총 토큰 수 $T$에 대해 `Counter`와 문서별 `set(tokens)`를 사용하여 $O(T + V \log V)$ 시간에 완료됩니다.
 * **TF-IDF 행렬 (`transform`)**: 행렬 크기 $N \times V = 3{,}799 \times 8{,}046$, `float64`(8 bytes) 기준 약 **244 MB** 메모리를 사용하여 일반 PC에서도 순수 NumPy dense 연산이 1초 내외로 실행됩니다.
 * **코사인 유사도 검색 (`search`)**: 행렬-벡터 곱 `doc_matrix @ q_vec`는 BLAS 기반 $O(N \cdot V)$ 벡터화 연산으로 수 밀리초 내에 완료됩니다.
+* **1M(100만 건) 스케일 시 Dense 병목 정량화**:
+  * 문서가 $N = 1{,}000{,}000$건으로 늘고 어휘가 $V = 100{,}000$개로 확장되면, 현행 `float64` Dense 행렬은 $10^6 \times 10^5 \times 8\text{ B} = \mathbf{800\text{ GB}}$(현재 $V=8{,}046$ 고정 시에도 **64.4 GB**)가 필요하여 단일 노드에서 즉시 OOM이 발생합니다.
+  * 단일 쿼리 내적 연산량도 $2 \times 10^{11}$ FLOPs로 폭증해, 메모리 대역폭 50 GB/s 환경에서 **쿼리당 ~16초(16,000 ms)** 이상 지연됩니다. 이를 해결하기 위한 1M+ 스케일 아키텍처 설계를 **섹션 4**에 정리했습니다.
 
 ---
 
@@ -46,3 +49,52 @@
 ### 3-5. Windows 콘솔 UTF-8 한글 인코딩 및 마크다운 상대경로 강제화
 * **UTF-8 방어**: `main.py`와 `scripts/verify_requirements.py` 진입 시 `sys.stdout.reconfigure(encoding="utf-8", errors="replace")`를 호출합니다.
 * **상대경로 강제**: 모든 마크다운 문서의 이미지 링크를 `diagrams/*.png` 또는 `../diagrams/*.png` 상대경로로만 작성하고, `scripts/verify_requirements.py`의 `check_markdown_relative_image_paths()`가 `file:///` 또는 드라이브 절대경로 혼입을 자동 감시합니다.
+
+---
+
+## 4. 1M+ 대규모 스케일 대응 아키텍처 및 리소스·지연 추정
+
+현행 과제 구현은 교육 및 NumPy 순수 구현 제약 준수를 위해 Dense 행렬(`3,799 × 8,046 ≈ 244 MB`)을 사용하지만, 실무 프로덕션의 **100만 건(1M) ~ 1,000만 건(10M) 이상** 코퍼스에서는 아래 5단계 아키텍처로 전환해야 합니다.
+
+### 4-1. 희소 저장소 (Sparse Storage — CSR + `float32`)
+* **설계**: 문서당 평균 고유 토큰 수 $\bar{k} \approx 80$ (희소도 **99.92%**, $V = 100{,}000$ 기준)일 때 0이 아닌 원소(NNZ)만 저장하는 **CSR(Compressed Sparse Row)** 포맷(`data: float32(4B)`, `indices: int32(4B)`, `indptr: int32(4B)`)을 사용합니다.
+* **메모리 추정 (1M 문서)**:
+  $$\text{RAM}_{\text{CSR}} \approx (10^6 \times 80) \times (4 + 4)\text{ B} + 10^6 \times 4\text{ B} \approx \mathbf{644\text{ MB}}$$
+  → Dense(`800 GB`) 대비 약 **1,240배** 메모리를 절감하며, `float16` 양자화 적용 시 **~480 MB**까지 축소됩니다.
+
+### 4-2. 역색인 (Inverted Index + Block-Max WAND)
+* **설계**: `term → [(doc_id, tf_idf_weight), ...]` 구조의 **역색인(Inverted Index)**을 구축합니다. 쿼리 단어(평균 3~5개)에 해당하는 포스팅 리스트(Posting List)만 순회하므로 전체 문서 $N$을 스캔하지 않습니다.
+* **조기 종료 최적화**: 포스팅 리스트를 블록 단위 최대 가중치와 함께 저장하는 **Block-Max WAND(BMW)** 알고리즘을 적용하면, 현재 Top-K 최하위 점수를 넘길 수 없는 문서를 건너뛰어 평가 문서 수를 90% 이상 줄입니다.
+* **예상 리소스 및 지연 (1M 문서, 단일 노드 8 vCPU)**:
+  * **인덱스 크기**: Delta/VarInt ID 압축 + `float16` 가중치 적용 시 **~350–500 MB** (디스크/페이지 캐시 상주)
+  * **검색 지연 (Top-10)**: **p50 ~8 ms / p95 ~25 ms** (초당 처리량 약 **400–800 QPS**)
+
+### 4-3. 근사 최근접 이웃 (ANN — HNSW / IVF-PQ, 하이브리드·의미 검색 확장)
+* **설계**: BoW 한계를 보완하기 위해 Sentence-BERT 등 768차원 밀집 임베딩을 결합한 **Hybrid Search(역색인 TF-IDF/BM25 + Dense ANN)**로 확장 시, 전수 코사인 탐색 대신 **ANN(Approximate Nearest Neighbor)** 인덱스를 적용합니다.
+* **인덱스 옵션별 추정 (1M × 768-dim `float32` 원본 = 3.07 GB)**:
+  * **HNSW** (`M=16, efConstruction=200, efSearch=64`): RAM **~3.8–4.2 GB**, Recall@10 **≥ 97%**, 검색 지연 **p50 ~5 ms / p95 ~15 ms**
+  * **IVF-PQ** (`nlist=4096, m=32, 8-bit`, 메모리 최적화): 벡터당 32B 압축 → RAM **~60–90 MB**(원본 대비 ~40배 압축), Recall@10 **~89–92%**, 검색 지연 **p50 ~4 ms / p95 ~12 ms** (필요 시 상위 100개만 원본 벡터로 Re-ranking하여 Recall 96%+ 복원)
+
+### 4-4. 분산 샤딩 (Horizontal Sharding — Scatter-Gather & Global IDF)
+* **설계**: 1M~10M+ 문서와 고트래픽(1,000+ QPS) 대응을 위해 문서를 `hash(doc_id) % S`로 **$S$개 샤드**에 수평 분할합니다 (예: 1M 기준 $S=4$ 샤드·샤드당 25만 건, 10M 기준 $S=16$ 샤드·샤드당 62.5만 건).
+* **Scatter-Gather 흐름**: Coordinator가 모든 샤드에 쿼리를 병렬 fan-out → 각 샤드가 로컬 Top-K 반환(샤드당 **~5–10 ms**) → Coordinator가 Min-Heap으로 최종 Top-K 병합 (네트워크 RTT 2~5 ms 포함 **p95 ~25–45 ms**).
+* **Global IDF 일관성 보장**: 샤드별 로컬 DF만 쓰면 희귀어 점수가 왜곡되므로, 중앙 메타스토어(Redis/ZooKeeper)에 주기적으로 집계된 **Global DF/IDF 테이블 스냅샷**을 각 샤드에 브로드캐스트하여 샤드 간 점수 스케일을 통일합니다.
+
+### 4-5. 온라인 인크리멘탈 처리 & 배치/스트리밍 파이프라인
+* **실시간 색인 (Streaming / Near-Real-Time)**:
+  * 신규 문서는 **Kafka → 인덱서 워커**를 통해 메모리 버퍼(In-memory Inverted Index)에 즉시 반영(색인 가시화 지연 **< 1초**, 처리량 **~5,000 docs/sec/worker**)됩니다.
+  * 버퍼가 임계치(예: 10,000건)에 도달하면 불변 세그먼트(Immutable Segment)로 디스크에 플러시하고, 백그라운드에서 **LSM-Tree 스타일 세그먼트 병합(Compaction)**을 수행합니다(Lucene/Elasticsearch 방식).
+* **증분 IDF 및 온라인 분류 학습 (Batch + Online Hybrid)**:
+  * 신규 문서 유입 시 전체 행렬을 재구축하지 않고 `doc_freq` 카운터만 $O(|d|)$로 증분 갱신하며, IDF 가중치는 **배치 주기(1시간~1일)**로 리밸런싱합니다(1M 규모에서 신규 1,000건 유입 시 IDF 변동률 < 0.1%).
+  * 1M 문서 분류 모델 학습은 일괄 `LogisticRegression` 대신 **`HashingVectorizer(n_features=2^18)` + `SGDClassifier(loss='log_loss').partial_fit()`** 미니배치(배치 크기 2,048건) 스트리밍 파이프라인으로 전환하여, 고정 메모리 **< 500 MB**에서 1M 건 1-Epoch 학습을 **~15–30초** 내에 완료합니다.
+
+### 4-6. 1M(100만 건) 문서 기준 아키텍처별 예상 리소스 · 지연 비교표 (추정)
+
+| 아키텍처 단계 | 저장 포맷 / 인덱스 | 예상 메모리 (RAM) | 검색 지연 (p50 / p95) | 색인 / 학습 처리 | 적용 적합 규모 |
+| :--- | :--- | :---: | :---: | :---: | :---: |
+| **현행 (과제 구현)** | NumPy Dense `float64` ($V=100\text{K}$) | ~800 GB *(OOM)* | ~16,000 ms *(불가)* | 일괄 `fit_transform` | ≤ 10K 문서 (학습/검증용) |
+| **1단계: 희소 행렬** | SciPy CSR `float32` ($\bar{k}=80$) | **~644 MB** | ~120 / 250 ms | 배치 CSR 변환 (~15s) | 10K ~ 500K 문서 |
+| **2단계: 역색인** | Inverted Index + Block-Max WAND | **~450 MB** | **~8 / 25 ms** | NRT 세그먼트 (< 1s) | 500K ~ 5M 문서 (단일 노드) |
+| **3단계: 하이브리드 ANN** | Inverted Index + HNSW / IVF-PQ | **~4.2 GB** *(HNSW)* / **~550 MB** *(IVF-PQ)* | **~12 / 30 ms** *(Fusion)* | 비동기 임베딩 워커 | 1M ~ 10M 의미+키워드 검색 |
+| **4단계: 분산 샤딩** | 4~16 샤드 Scatter-Gather + Kafka | 샤드당 **~200–500 MB** | **~18 / 45 ms** *(RTT 포함)* | 스트리밍 + `SGDClassifier` | **1M ~ 100M+ 프로덕션** |
+
